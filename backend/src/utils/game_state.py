@@ -101,11 +101,12 @@ def get_replay_states(game_id: str, mongo_client: MongoClient) -> list[dict]:
 
     for snap in snapshots[1:]:
         current_turn = snap.get("turn_count")
-        if current_turn != prev_turn:
+        is_transition = current_turn != prev_turn
+        if is_transition:
             transitions += 1
-            if transitions >= 2 and boundary_turn is None:
-                boundary_turn = current_turn
             prev_turn = current_turn
+        if is_transition and transitions >= 2 and boundary_turn is None:
+            boundary_turn = current_turn
 
         if boundary_turn is not None and current_turn != boundary_turn:
             break

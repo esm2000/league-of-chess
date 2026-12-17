@@ -7,6 +7,13 @@ import copy
 from src.types import BoardState, GameState, MoveResult, Piece, Position
 from src.utils.piece_mechanics import enable_adjacent_bishop_captures
 
+# offsets to the eight squares surrounding a square
+ADJACENT_DELTAS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]]
+
+# a slide can never be longer than this on an 8x8 board, so it stands in for "no range limit"
+MAX_SLIDE_RANGE = 7
+
+
 # moves list is either list of possible moves or list of possible captures
 def filter_moves_for_file_control(moves_list: list, curr_position: Position, is_capture: bool = False) -> None:
     """Remove vertical moves that cross the center file boundary."""
@@ -20,15 +27,14 @@ def filter_moves_for_file_control(moves_list: list, curr_position: Position, is_
     while index < len(moves_list):
         move = moves_list[index] if not is_capture else moves_list[index][0]
 
-        # determine if it's a vertical move
-        if curr_position[1] == move[1]:
-            # eliminate move if row 3 or 4 is passed and curr_position is not a center square
-            if (
-                (curr_position[0] < 2 and move[0] > 5) or
-                (curr_position[0] > 5 and move[0] < 2)
-            ) and (curr_position not in center_squares):
-                moves_list.pop(index)
-                continue
+        # determine if it's a vertical move and
+        # eliminate move if row 3 or 4 is passed and curr_position is not a center square
+        if curr_position[1] == move[1] and (
+            (curr_position[0] < 2 and move[0] > 5) or
+            (curr_position[0] > 5 and move[0] < 2)
+        ) and (curr_position not in center_squares):
+            moves_list.pop(index)
+            continue
         index += 1
 
 
@@ -69,16 +75,65 @@ def _add_marked_for_death_threats(possible_moves: list[Position], threatening_mo
     Only kings are added to threatening_move (for check detection). Non-king pieces are
     intentionally omitted from possible_captures because the opponent chooses which
     marked-for-death piece dies. That resolution happens in the game update pipeline."""
-    adjacent_deltas = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]]
     for possible_move in possible_moves:
-        for delta in adjacent_deltas:
-            adj = [possible_move[0] + delta[0], possible_move[1] + delta[1]]
-            if adj[0] < 0 or adj[0] > 7 or adj[1] < 0 or adj[1] > 7:
-                continue
-            square = board_state[adj[0]][adj[1]]
-            if square and any(opposing_side in piece.get("type", "") for piece in square):
-                if any("king" in piece.get("type", "") for piece in square):
-                    threatening_move.append(possible_move)
+        _add_marked_for_death_threats_for_move(possible_move, threatening_move, opposing_side, board_state)
+
+
+def _add_marked_for_death_threats_for_move(possible_move: Position, threatening_move: list[Position], opposing_side: str, board_state: BoardState) -> None:
+    """Add possible_move as a king threat once per adjacent square holding an opposing piece and a king."""
+    for delta in ADJACENT_DELTAS:
+        adj = [possible_move[0] + delta[0], possible_move[1] + delta[1]]
+        if adj[0] < 0 or adj[0] > 7 or adj[1] < 0 or adj[1] > 7:
+            continue
+        square = board_state[adj[0]][adj[1]]
+        if square and any(opposing_side in piece.get("type", "") for piece in square) and \
+           any("king" in piece.get("type", "") for piece in square):
+            threatening_move.append(possible_move)
+
+
+def _add_sliding_moves(curr_game_state: GameState, curr_position: Position, direction: Position, side: str, opposing_side: str, dragon_buff: int, possible_moves: list[Position], possible_captures: list[list[Position]], threatening_move: list[Position], range_limit: int = MAX_SLIDE_RANGE) -> None:
+    """Walk one direction from curr_position, recording moves, captures and king threats until the slide stops."""
+    board_state = curr_game_state["board_state"]
+    sword_position = curr_game_state["sword_in_the_stone_position"]
+    possible_position = [curr_position[0] + direction[0], curr_position[1] + direction[1]]
+    range_count = 1
+    while possible_position[0] >= 0 and possible_position[0] <= 7 and possible_position[1] >= 0 and possible_position[1] <= 7 and range_count <= range_limit:
+        square = board_state[possible_position[0]][possible_position[1]]
+        if _resolve_slide_square(square, possible_position, sword_position, side, opposing_side, dragon_buff, possible_moves, possible_captures, threatening_move):
+            break
+        range_count += 1
+        possible_position[0] += direction[0]
+        possible_position[1] += direction[1]
+
+
+def _resolve_slide_square(square: list[Piece] | None, possible_position: Position, sword_position: Position | None, side: str, opposing_side: str, dragon_buff: int, possible_moves: list[Position], possible_captures: list[list[Position]], threatening_move: list[Position]) -> bool:
+    """Record what a sliding piece can do on one square; return True if the slide stops there."""
+    if not square and possible_position != sword_position:
+        possible_moves.append(possible_position.copy())
+        return False
+    if _can_ignore_ally_collision(square, side, dragon_buff):
+        return False
+    # a piece from the same side or the sword in the stone buff stops the slide
+    if possible_position == sword_position or any(side in piece["type"] for piece in square):
+        return True
+    # a piece from the opposing side is added to possible_moves and possible_captures
+    # (UNLESS IT'S A KING, which is a threat instead) and stops the slide
+    if any(opposing_side in piece["type"] for piece in square):
+        if all(f"{opposing_side}_king" != piece["type"] for piece in square):
+            possible_moves.append(possible_position.copy())
+            possible_captures.append([possible_position.copy(), possible_position.copy()])
+        else:
+            threatening_move.append(possible_position.copy())
+        return True
+    # a neutral monster's position is added to possible_moves, and to possible_captures
+    # only if it has a health of 1. It stops the slide too
+    if not any("neutral" in piece["type"] for piece in square):
+        return False
+    possible_moves.append(possible_position.copy())
+    for piece in square:
+        if "neutral" in piece["type"] and piece.get("health", 0) == 1:
+            possible_captures.append([possible_position.copy(), possible_position.copy()])
+    return True
 
 
 def _can_ignore_ally_collision(square: list[Piece] | None, side: str, dragon_buff: int) -> bool:
@@ -113,12 +168,12 @@ def _is_diagonal_path_blocked(squares: list[list[Piece] | None], side: str, drag
         if not s:
             continue
         if dragon_buff >= 4:
-            if not all(side in p.get("type", "") for p in s):
-                return True
+            is_passable = all(side in p.get("type", "") for p in s)
         elif dragon_buff == 3:
-            if not all(f"{side}_pawn" == p.get("type", "") for p in s):
-                return True
+            is_passable = all(f"{side}_pawn" == p.get("type", "") for p in s)
         else:
+            is_passable = False
+        if not is_passable:
             return True
     return False
 

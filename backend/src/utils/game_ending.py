@@ -2,6 +2,7 @@
 
 import collections
 
+from src.board import iter_pieces
 import src.moves as moves
 from src.log import logger
 from src.types import GameState
@@ -13,13 +14,10 @@ def handle_draw_conditions(old_game_state: GameState, new_game_state: GameState)
     # condition: only kings are left on board
     piece_log = collections.Counter()
 
-    for row in new_game_state["board_state"]:
-        for col_index in range(len(row)):
-            square = row[col_index] or []
-            for piece in square:
-                piece_type = piece.get("type", "")
-                if "white" in piece_type or "black" in piece_type:
-                    piece_log[piece_type] += 1
+    for _, _, piece in iter_pieces(new_game_state["board_state"]):
+        piece_type = piece.get("type", "")
+        if "white" in piece_type or "black" in piece_type:
+            piece_log[piece_type] += 1
 
     if "white_king" in piece_log and "black_king" in piece_log and len(piece_log) == 2:
         logger.info("BOTH DEFEATS set to True: Only kings remaining on board")
@@ -30,23 +28,16 @@ def handle_draw_conditions(old_game_state: GameState, new_game_state: GameState)
     side_that_should_be_moving_next_turn = "white" if not new_game_state["turn_count"] % 2 else "black"
     only_king_can_move = True
     is_king_immobile = False
-    for row_index in range(len(new_game_state["board_state"])):
-        row = new_game_state["board_state"][row_index]
-        if not only_king_can_move:
+    for row_index, col_index, piece in iter_pieces(new_game_state["board_state"]):
+        piece_type = piece.get("type", "")
+        if side_that_should_be_moving_next_turn not in piece_type:
+            continue
+        moves_info = moves.get_moves(old_game_state, new_game_state, [row_index, col_index], piece)
+        if moves_info["possible_moves"] and "king" not in piece_type:
+            only_king_can_move = False
             break
-        for col_index in range(len(row)):
-            if not only_king_can_move:
-                break
-            square = row[col_index] or []
-            for piece in square:
-                piece_type = piece.get("type", "")
-                if side_that_should_be_moving_next_turn in piece_type:
-                    moves_info = moves.get_moves(old_game_state, new_game_state, [row_index, col_index], piece)
-                    if moves_info["possible_moves"] and "king" not in piece_type:
-                        only_king_can_move = False
-                        break
-                    elif not moves_info["possible_moves"] and "king" in piece_type:
-                        is_king_immobile = True
+        elif not moves_info["possible_moves"] and "king" in piece_type:
+            is_king_immobile = True
 
     if only_king_can_move and is_king_immobile and \
     not _has_marked_for_death_pieces(new_game_state, side_that_should_be_moving_next_turn):
@@ -79,25 +70,17 @@ def tie_game_if_no_moves_are_possible_next_turn(old_game_state: GameState, new_g
         return
 
     tie_game = True
-    for i in range(len(new_game_state["board_state"])):
-        for j in range(len(new_game_state["board_state"][0])):
-            square = new_game_state["board_state"][i][j]
-
-            if square:
-                for piece in square:
-                    if side_that_should_be_moving_next_turn in piece.get("type", "") and \
-                        "king" not in piece.get("type", ""):
-                        if len(moves.get_moves(
-                                old_game_state,
-                                new_game_state,
-                                [i, j],
-                                piece
-                            )["possible_moves"]) > 0:
-                            tie_game = False
-                            break
-            if not tie_game:
-                break
-        if not tie_game:
+    for i, j, piece in iter_pieces(new_game_state["board_state"]):
+        if side_that_should_be_moving_next_turn not in piece.get("type", "") or \
+            "king" in piece.get("type", ""):
+            continue
+        if len(moves.get_moves(
+                old_game_state,
+                new_game_state,
+                [i, j],
+                piece
+            )["possible_moves"]) > 0:
+            tie_game = False
             break
 
     if tie_game:
@@ -116,15 +99,12 @@ def are_all_non_king_pieces_stunned(new_game_state: GameState, reverse: bool = F
     has_non_king_pieces = False
     all_stunned = True
 
-    for i in range(len(new_game_state["board_state"])):
-        for j in range(len(new_game_state["board_state"][0])):
-            square = new_game_state["board_state"][i][j]
-            if square:
-                for piece in square:
-                    if piece.get("type", "").split("_")[0] == side_that_should_be_moving_next_turn and \
-                    "king" not in piece.get("type", ""):
-                        has_non_king_pieces = True
-                        if not piece.get("is_stunned", False):
-                            all_stunned = False
+    for _, _, piece in iter_pieces(new_game_state["board_state"]):
+        if piece.get("type", "").split("_")[0] != side_that_should_be_moving_next_turn or \
+        "king" in piece.get("type", ""):
+            continue
+        has_non_king_pieces = True
+        if not piece.get("is_stunned", False):
+            all_stunned = False
 
     return has_non_king_pieces and all_stunned

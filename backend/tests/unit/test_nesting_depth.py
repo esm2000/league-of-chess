@@ -12,7 +12,7 @@ from pathlib import Path
 MAX_NESTING_DEPTH = 3
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 # Paths (relative to backend/) that must respect the limit.
-CHECKED_PATHS = ["tests"]
+CHECKED_PATHS = ["src", "tests", "mocks", "server.py"]
 
 FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
 SCOPE_NODES = FUNCTION_NODES + (ast.ClassDef,)

@@ -10,6 +10,38 @@ import src.moves as moves
 from .check_checkmate import trim_king_moves
 
 
+def _set_possible_moves_for_position_in_play(old_game_state: GameState, new_game_state: GameState, player: bool) -> None:
+    """Store the legal moves and captures of the piece on position_in_play."""
+    square = new_game_state["board_state"][new_game_state["position_in_play"][0]][new_game_state["position_in_play"][1]]
+    piece_in_play = None
+    for piece in square:
+        if (player and "white" in piece.get('type')) \
+            or (not player and "black" in piece.get('type')) \
+            or ("king" in piece.get('type')):
+            piece_in_play = piece
+
+    if not piece_in_play:
+        error_msg = f"Invalid position_in_play in potential new game state, no piece present ({new_game_state['position_in_play']})"
+        logger.error(error_msg)
+        raise HTTPException(status_code=500, detail=error_msg)
+
+    try:
+        moves_info = moves.get_moves(old_game_state, new_game_state, new_game_state["position_in_play"], piece)
+        if "king" in piece.get("type", ""):
+            side = piece["type"].split("_")[0]
+            pre_trim = set(tuple(m) for m in moves_info["possible_moves"])
+            moves_info = trim_king_moves(moves_info, old_game_state, new_game_state, side)
+            post_trim = set(tuple(m) for m in moves_info["possible_moves"])
+            new_game_state["unsafe_king_moves"] = [list(m) for m in pre_trim - post_trim]
+        else:
+            new_game_state["unsafe_king_moves"] = []
+    except Exception as e:
+        logger.error(f"Unable to determine move for {piece} due to: {traceback.format_exc()}")
+
+    new_game_state["possible_moves"] = moves_info["possible_moves"]
+    new_game_state["possible_captures"] = moves_info["possible_captures"]
+
+
 def determine_possible_moves(old_game_state: GameState, new_game_state: GameState, moved_pieces: list[MovedPiece], player: bool, reset_position_in_play: bool, is_pawn_exchange_required_this_turn: bool) -> None:
     """Compute and store legal moves for the selected position_in_play."""
     has_non_neutral_piece_moved = False
@@ -20,34 +52,7 @@ def determine_possible_moves(old_game_state: GameState, new_game_state: GameStat
     if has_non_neutral_piece_moved and reset_position_in_play:
         new_game_state["position_in_play"] = [None, None]
     if new_game_state["position_in_play"][0] is not None:
-        square = new_game_state["board_state"][new_game_state["position_in_play"][0]][new_game_state["position_in_play"][1]]
-        piece_in_play = None
-        for piece in square:
-            if (player and "white" in piece.get('type')) \
-                or (not player and "black" in piece.get('type')) \
-                or ("king" in piece.get('type')):
-                piece_in_play = piece
-
-        if not piece_in_play:
-            error_msg = f"Invalid position_in_play in potential new game state, no piece present ({new_game_state['position_in_play']})"
-            logger.error(error_msg)
-            raise HTTPException(status_code=500, detail=error_msg)
-
-        try:
-            moves_info = moves.get_moves(old_game_state, new_game_state, new_game_state["position_in_play"], piece)
-            if "king" in piece.get("type", ""):
-                side = piece["type"].split("_")[0]
-                pre_trim = set(tuple(m) for m in moves_info["possible_moves"])
-                moves_info = trim_king_moves(moves_info, old_game_state, new_game_state, side)
-                post_trim = set(tuple(m) for m in moves_info["possible_moves"])
-                new_game_state["unsafe_king_moves"] = [list(m) for m in pre_trim - post_trim]
-            else:
-                new_game_state["unsafe_king_moves"] = []
-        except Exception as e:
-            logger.error(f"Unable to determine move for {piece} due to: {traceback.format_exc()}")
-
-        new_game_state["possible_moves"] = moves_info["possible_moves"]
-        new_game_state["possible_captures"] = moves_info["possible_captures"]
+        _set_possible_moves_for_position_in_play(old_game_state, new_game_state, player)
 
     # Compute castle_moves for the side about to move, independent of position_in_play
     side_to_move = "white" if not new_game_state["turn_count"] % 2 else "black"

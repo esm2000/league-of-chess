@@ -1,11 +1,79 @@
 """Check, checkmate, and stalemate detection with king safety analysis."""
 
+from __future__ import annotations
+
 import copy
 
+from src.board import iter_pieces
 from src.log import logger
 from src.types import GameState, MoveResult, MovedPiece, Position, UnsafePositions
 import src.moves as moves
 from .monsters import MONSTER_INFO
+
+
+UNSAFE_ZONE_DELTAS = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
+
+
+def _find_last_king_on_square(square: list | None) -> dict | None:
+    """Return the last king piece on the square, or None if there is none."""
+    king = None
+    for piece in square or []:
+        if "king" in piece.get("type"):
+            king = piece
+    return king
+
+
+def _simulate_king_relocation(new_game_state: GameState, current_king_location: Position, possible_king_location: Position) -> GameState:
+    """Build a next-turn state where the king's square has been moved to the given location."""
+    # These states are only read by move generation, so the unmoved state is
+    # shared and the simulated one copies just the board rows it rearranges
+    # (deep copies here dominated the cost of every pipeline run).
+    simulated_game_state = dict(new_game_state)
+    simulated_game_state["board_state"] = [list(board_row) for board_row in new_game_state["board_state"]]
+
+    simulated_game_state["board_state"][possible_king_location[0]][possible_king_location[1]] = simulated_game_state["board_state"][current_king_location[0]][current_king_location[1]]
+    simulated_game_state["board_state"][current_king_location[0]][current_king_location[1]] = None
+
+    simulated_game_state["turn_count"] += 1
+    return simulated_game_state
+
+
+def _add_squares_adjacent_to_enemy_king(output: dict, game_state: GameState, row: int, col: int, side: str) -> None:
+    """Mark squares next to this king that are also next to another king as unsafe for its side."""
+    for delta in UNSAFE_ZONE_DELTAS:
+        if delta == [0, 0]:
+            continue
+        position = (row+delta[0], col+delta[1])
+        if position[0] < 0 or position[0] >= 8 or position[1] < 0 or position[1] >= 8:
+            continue
+        adjacent_square = game_state["board_state"][position[0]][position[1]] or []
+        if any("king" in p.get("type") for p in adjacent_square):
+            output[side] = output[side].union({position})
+
+
+def _add_neutral_monster_zone(output: dict, row: int, col: int) -> None:
+    """Mark the monster's square and every adjacent square as unsafe for both sides."""
+    for delta in UNSAFE_ZONE_DELTAS:
+        position = (row+delta[0], col+delta[1])
+        if position[0] < 0 or position[0] >= 8 or position[1] < 0 or position[1] >= 8:
+            continue
+        output["white"] = output["white"].union({position})
+        output["black"] = output["black"].union({position})
+
+
+def _add_unsafe_positions_for_piece(output: dict, old_game_state: GameState, new_game_state: GameState, row: int, col: int, piece: dict) -> None:
+    """Add the squares this piece makes unsafe for a king to the output sets."""
+    piece_type = piece.get("type", "")
+    if "king" not in piece_type and ("white" in piece_type or "black" in piece_type):
+        side = piece["type"].split("_")[0]
+        opposite_side = "white" if side == "black" else "black"
+        moves_info = moves.get_moves(old_game_state, new_game_state, [row, col], piece)
+        output[opposite_side] = output[opposite_side].union({tuple(threatening_move) for threatening_move in moves_info["threatening_move"]})
+    elif "king" in piece_type:
+        side = piece["type"].split("_")[0]
+        _add_squares_adjacent_to_enemy_king(output, new_game_state, row, col, side)
+    elif "neutral" in piece_type:
+        _add_neutral_monster_zone(output, row, col)
 
 
 def get_unsafe_positions_for_kings(old_game_state: GameState, new_game_state: GameState) -> UnsafePositions:
@@ -17,22 +85,16 @@ def get_unsafe_positions_for_kings(old_game_state: GameState, new_game_state: Ga
 
     # find king positions
     king_positions = {}
-    for row in range(len(new_game_state["board_state"])):
-        for col in range(len(new_game_state["board_state"][0])):
-            square = new_game_state["board_state"][row][col] or []
-            for piece in square:
-                if "king" in piece.get("type"):
-                    side = piece["type"].split("_")[0]
-                    king_positions[side] = [row, col]
+    for row, col, piece in iter_pieces(new_game_state["board_state"]):
+        if "king" in piece.get("type"):
+            side = piece["type"].split("_")[0]
+            king_positions[side] = [row, col]
 
     possible_king_locations = {"white": [], "black": []}
     for side in king_positions:
         row, col = king_positions[side]
 
-        piece = None
-        for p in (new_game_state["board_state"][row][col] or []):
-            if "king" in p.get("type"):
-                piece = p
+        piece = _find_last_king_on_square(new_game_state["board_state"][row][col])
 
         if piece is None:
             logger.error(f"Unable to find location of {side} king when calculating unsafe positions")
@@ -51,59 +113,34 @@ def get_unsafe_positions_for_kings(old_game_state: GameState, new_game_state: Ga
     new_game_states = [new_game_state]
 
     for side in possible_king_locations:
+        if side not in king_positions:
+            continue
+        current_king_location = king_positions[side]
+
         for possible_king_location in possible_king_locations[side]:
-            if side not in king_positions:
-                continue
-            current_king_location = king_positions[side]
-
-            # These states are only read by move generation, so the unmoved state is
-            # shared and the simulated one copies just the board rows it rearranges
-            # (deep copies here dominated the cost of every pipeline run).
-            simulated_game_state = dict(new_game_state)
-            simulated_game_state["board_state"] = [list(board_row) for board_row in new_game_state["board_state"]]
-
-            simulated_game_state["board_state"][possible_king_location[0]][possible_king_location[1]] = simulated_game_state["board_state"][current_king_location[0]][current_king_location[1]]
-            simulated_game_state["board_state"][current_king_location[0]][current_king_location[1]] = None
-
-            simulated_game_state["turn_count"] += 1
             old_game_states.append(new_game_state)
-            new_game_states.append(simulated_game_state)
+            new_game_states.append(_simulate_king_relocation(new_game_state, current_king_location, possible_king_location))
 
-    adjacent_deltas = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
     for i in range(len(old_game_states)):
         ogs = old_game_states[i]
         ngs = new_game_states[i]
-        for row in range(len(ngs["board_state"])):
-            for col in range(len(ngs["board_state"][0])):
-                square = ngs["board_state"][row][col] or []
-                for piece in square:
-                    if "king" not in piece.get("type", "") and ("white" in piece.get("type", "") or "black" in piece.get("type", "")):
-                        side = piece["type"].split("_")[0]
-                        opposite_side = "white" if side == "black" else "black"
-                        moves_info = moves.get_moves(ogs, ngs, [row, col], piece)
-                        output[opposite_side] = output[opposite_side].union({tuple(threatening_move) for threatening_move in moves_info["threatening_move"]})
-                    elif "king" in piece.get("type", ""):
-                        side = piece["type"].split("_")[0]
-                        opposite_side = "white" if side == "black" else "black"
-                        for delta in adjacent_deltas:
-                            if delta == [0, 0]:
-                                continue
-                            position = (row+delta[0], col+delta[1])
-                            if position[0] < 0 or position[0] >= 8 or position[1] < 0 or position[1] >= 8:
-                                continue
-                            adjacent_square = ngs["board_state"][position[0]][position[1]] or []
-                            if any("king" in p.get("type") for p in adjacent_square):
-                                output[side] = output[side].union({position})
-                    elif "neutral" in piece.get("type", ""):
-                        for delta in adjacent_deltas:
-                            position = (row+delta[0], col+delta[1])
-                            if position[0] < 0 or position[0] >= 8 or position[1] < 0 or position[1] >= 8:
-                                continue
-                            output["white"] = output["white"].union({position})
-                            output["black"] = output["black"].union({position})
+        for row, col, piece in iter_pieces(ngs["board_state"]):
+            _add_unsafe_positions_for_piece(output, ogs, ngs, row, col, piece)
 
     output = {side: [list(position_tuple) for position_tuple in output[side]] for side in output}
     return output
+
+
+def _apply_check_to_kings_on_square(new_game_state: GameState, square: list, side: str, not_in_check: dict) -> None:
+    """Flag the side's king on this unsafe square as in check, or consume a check protection charge."""
+    for piece in square:
+        if piece.get("type", "") != f"{side}_king":
+            continue
+        if not piece.get("check_protection", 0):
+            new_game_state["check"][side] = True
+            not_in_check[side] = False
+        else:
+            piece["check_protection"] -= 1
 
 
 def manage_check_status(old_game_state: GameState, new_game_state: GameState) -> None:
@@ -113,14 +150,7 @@ def manage_check_status(old_game_state: GameState, new_game_state: GameState) ->
     for side in unsafe_positions:
         for unsafe_position in unsafe_positions[side]:
             square = new_game_state["board_state"][unsafe_position[0]][unsafe_position[1]] or []
-
-            for piece in square:
-                if piece.get("type", "") == f"{side}_king":
-                    if not piece.get("check_protection", 0):
-                        new_game_state["check"][side] = True
-                        not_in_check[side] = False
-                    else:
-                        piece["check_protection"] -= 1
+            _apply_check_to_kings_on_square(new_game_state, square, side, not_in_check)
 
     for side in not_in_check:
         if not_in_check[side]:
@@ -129,11 +159,9 @@ def manage_check_status(old_game_state: GameState, new_game_state: GameState) ->
 
 def _has_marked_for_death_pieces(game_state: GameState, side: str) -> bool:
     """Check if the given side has any pieces marked for death on the board."""
-    for row in game_state["board_state"]:
-        for square in row:
-            for piece in square or []:
-                if side in piece.get("type", "") and piece.get("marked_for_death", False):
-                    return True
+    for _, _, piece in iter_pieces(game_state["board_state"]):
+        if side in piece.get("type", "") and piece.get("marked_for_death", False):
+            return True
     return False
 
 
@@ -160,51 +188,50 @@ def can_king_move(old_game_state: GameState, new_game_state: GameState, turn_inc
         side_that_should_be_moving_next_turn = "white" if new_game_turn_count % 2 else "black"
 
     output = False
-    for i in range(len(new_game_state["board_state"])):
-        for j in range(len(new_game_state["board_state"][0])):
-            square = new_game_state["board_state"][i][j]
-
-            if square:
-                for piece in square:
-                    if piece.get("type", "") == f"{side_that_should_be_moving_next_turn}_king":
-                        moves_info = moves.get_moves_for_king(
-                            new_game_state,
-                            old_game_state,
-                            [i, j]
-                        )
-                        moves_info = trim_king_moves(moves_info, old_game_state, new_game_state, side_that_should_be_moving_next_turn)
-                        output = len(moves_info["possible_moves"]) > 0
+    for i, j, piece in iter_pieces(new_game_state["board_state"]):
+        if piece.get("type", "") == f"{side_that_should_be_moving_next_turn}_king":
+            moves_info = moves.get_moves_for_king(
+                new_game_state,
+                old_game_state,
+                [i, j]
+            )
+            moves_info = trim_king_moves(moves_info, old_game_state, new_game_state, side_that_should_be_moving_next_turn)
+            output = len(moves_info["possible_moves"]) > 0
     return output
+
+
+def _can_piece_prevent_check(side: str, new_game_state: GameState, row: int, col: int, moves_info: MoveResult) -> bool:
+    """Return True if any move or capture by the piece at [row, col] takes its side out of check."""
+    for possible_move in moves_info["possible_moves"]:
+        new_game_state_copy = copy.deepcopy(new_game_state)
+        simulated_game_state = copy.deepcopy(new_game_state)
+
+        simulated_game_state["board_state"][possible_move[0]][possible_move[1]] = simulated_game_state["board_state"][row][col]
+        simulated_game_state["board_state"][row][col] = None
+        manage_check_status(new_game_state_copy, simulated_game_state)
+        if not simulated_game_state["check"][side]:
+            return True
+
+    for possible_capture in moves_info["possible_captures"]:
+        new_game_state_copy = copy.deepcopy(new_game_state)
+        simulated_game_state = copy.deepcopy(new_game_state)
+
+        simulated_game_state["board_state"][possible_capture[0][0]][possible_capture[0][1]] = simulated_game_state["board_state"][row][col]
+        simulated_game_state["board_state"][possible_capture[1][0]][possible_capture[1][1]] = None
+        manage_check_status(new_game_state_copy, simulated_game_state)
+        if not simulated_game_state["check"][side]:
+            return True
+    return False
 
 
 def can_other_pieces_prevent_check(side: str, old_game_state: GameState, new_game_state: GameState) -> bool:
     """Return True if any non-king piece can block or capture to escape check."""
-    for row in range(len(new_game_state["board_state"])):
-        for col in range(len(new_game_state["board_state"][0])):
-            square = new_game_state["board_state"][row][col] or []
-            for piece in square:
-                if "king" not in piece.get("type") and side in piece.get("type"):
-                    moves_info = moves.get_moves(old_game_state, new_game_state, [row, col], piece)
-
-                    for possible_move in moves_info["possible_moves"]:
-                        new_game_state_copy = copy.deepcopy(new_game_state)
-                        simulated_game_state = copy.deepcopy(new_game_state)
-
-                        simulated_game_state["board_state"][possible_move[0]][possible_move[1]] = simulated_game_state["board_state"][row][col]
-                        simulated_game_state["board_state"][row][col] = None
-                        manage_check_status(new_game_state_copy, simulated_game_state)
-                        if not simulated_game_state["check"][side]:
-                            return True
-
-                    for possible_capture in moves_info["possible_captures"]:
-                        new_game_state_copy = copy.deepcopy(new_game_state)
-                        simulated_game_state = copy.deepcopy(new_game_state)
-
-                        simulated_game_state["board_state"][possible_capture[0][0]][possible_capture[0][1]] = simulated_game_state["board_state"][row][col]
-                        simulated_game_state["board_state"][possible_capture[1][0]][possible_capture[1][1]] = None
-                        manage_check_status(new_game_state_copy, simulated_game_state)
-                        if not simulated_game_state["check"][side]:
-                            return True
+    for row, col, piece in iter_pieces(new_game_state["board_state"]):
+        if "king" in piece.get("type") or side not in piece.get("type"):
+            continue
+        moves_info = moves.get_moves(old_game_state, new_game_state, [row, col], piece)
+        if _can_piece_prevent_check(side, new_game_state, row, col, moves_info):
+            return True
     return False
 
 
@@ -251,6 +278,14 @@ def trim_moves(moves_info: MoveResult, unsafe_position_for_one_side: list[Positi
     return moves_info_copy
 
 
+def _is_any_piece_marked_for_death(square: list) -> bool:
+    """Return True if any piece on the square is marked for death."""
+    for piece in square:
+        if piece.get("marked_for_death", False):
+            return True
+    return False
+
+
 def invalidate_game_if_player_moves_and_is_in_check(is_valid_game_state: bool, old_game_state: GameState, new_game_state: GameState, moved_pieces: list[MovedPiece]) -> bool:
     """Invalidate if a side moved while still in check (unless resolving marked-for-death)."""
     are_pieces_marked_for_death_in_old_game = False
@@ -261,25 +296,21 @@ def invalidate_game_if_player_moves_and_is_in_check(is_valid_game_state: bool, o
             old_square = old_game_state["board_state"][row][col] or []
             new_square = new_game_state["board_state"][row][col] or []
 
-            for piece in old_square:
-                if piece.get("marked_for_death", False):
-                    are_pieces_marked_for_death_in_old_game = True
-
-            for piece in new_square:
-                if piece.get("marked_for_death", False):
-                    are_pieces_marked_for_death_in_new_game = True
+            are_pieces_marked_for_death_in_old_game = are_pieces_marked_for_death_in_old_game or _is_any_piece_marked_for_death(old_square)
+            are_pieces_marked_for_death_in_new_game = are_pieces_marked_for_death_in_new_game or _is_any_piece_marked_for_death(new_square)
 
     for moved_piece in moved_pieces:
-        if moved_piece["previous_position"][0] is not None and moved_piece["previous_position"][1] is not None \
-                and moved_piece["current_position"][0] is not None and moved_piece["current_position"][1] is not None:
-            side = moved_piece["side"]
-            if side == "neutral":
-                continue
-            if new_game_state["check"][side] \
-                and not is_check_due_to_neutral_monster_spawn_this_turn(old_game_state, new_game_state, side) \
-                and not (are_pieces_marked_for_death_in_old_game and not are_pieces_marked_for_death_in_new_game):
-                logger.error(f"{side} moved but is in check")
-                is_valid_game_state = False
+        if moved_piece["previous_position"][0] is None or moved_piece["previous_position"][1] is None \
+                or moved_piece["current_position"][0] is None or moved_piece["current_position"][1] is None:
+            continue
+        side = moved_piece["side"]
+        if side == "neutral":
+            continue
+        if new_game_state["check"][side] \
+            and not is_check_due_to_neutral_monster_spawn_this_turn(old_game_state, new_game_state, side) \
+            and not (are_pieces_marked_for_death_in_old_game and not are_pieces_marked_for_death_in_new_game):
+            logger.error(f"{side} moved but is in check")
+            is_valid_game_state = False
     return is_valid_game_state
 
 
@@ -304,16 +335,14 @@ def set_next_king_as_position_in_play_if_in_check(old_game_state: GameState, new
     """Force position_in_play to the checked king. Returns False if king was set, True otherwise."""
     side_moving_next_turn = "white" if not bool(new_game_state["turn_count"] % 2) else "black"
 
-    if new_game_state["check"][side_moving_next_turn] and \
-    (not old_game_state["check"][side_moving_next_turn] or not is_position_in_play_valid_to_save_king(old_game_state, new_game_state)):
-        for i in range(len(new_game_state["board_state"])):
-            row = new_game_state["board_state"][i]
-            for j in range(len(row)):
-                square = row[j] or []
-                for piece in square:
-                    if piece["type"] == f"{side_moving_next_turn}_king":
-                        new_game_state["position_in_play"] = [i, j]
-                        return False
+    if not (new_game_state["check"][side_moving_next_turn] and \
+    (not old_game_state["check"][side_moving_next_turn] or not is_position_in_play_valid_to_save_king(old_game_state, new_game_state))):
+        return True
+
+    for i, j, piece in iter_pieces(new_game_state["board_state"]):
+        if piece["type"] == f"{side_moving_next_turn}_king":
+            new_game_state["position_in_play"] = [i, j]
+            return False
     return True
 
 

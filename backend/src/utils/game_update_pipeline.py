@@ -8,6 +8,7 @@ from typing import Callable, TYPE_CHECKING
 from fastapi import HTTPException, Response
 from pymongo.mongo_client import MongoClient
 
+from src.board import iter_pieces
 from src.log import logger
 from src.types import GameState, GoldSpent, MovedPiece, PawnExchangeStatus, Position
 import src.utils as utils
@@ -74,11 +75,9 @@ def manage_turn_progression(old_game_state: GameState, new_game_state: GameState
     # if there are any non-stunned pieces marked for death on the board, don't increment turn count
     # (board from previous turn is scanned, since it's possible that only one piece is marked for death and that piece could be surrendered this turn)
     has_active_marked_for_death = False
-    for row in range(len(old_game_state["board_state"])):
-        for col in range(len(old_game_state["board_state"][row])):
-            for piece in old_game_state["board_state"][row][col] or []:
-                if piece.get("marked_for_death", False) and not piece.get("is_stunned", False):
-                    has_active_marked_for_death = True
+    for _, _, piece in iter_pieces(old_game_state["board_state"]):
+        if piece.get("marked_for_death", False) and not piece.get("is_stunned", False):
+            has_active_marked_for_death = True
 
     if has_active_marked_for_death:
         should_increment_turn_count = False
@@ -216,6 +215,45 @@ def update_game_metrics(old_game_state: GameState, new_game_state: GameState, mo
     utils.spawn_neutral_monsters(new_game_state)
 
 
+def _mark_enemy_non_king_pieces_on_square(square: list, opposite_side: str) -> bool:
+    """Mark the opposing side's non-king pieces on the square for death. Returns True if any was marked."""
+    have_any_pieces_been_marked_for_death = False
+    for piece in square:
+        if opposite_side in piece.get("type") and "king" not in piece.get("type"):
+            piece["marked_for_death"] = True
+            have_any_pieces_been_marked_for_death = True
+    return have_any_pieces_been_marked_for_death
+
+
+def _mark_pieces_adjacent_to_moved_piece_for_death(new_game_state: GameState, moved_piece: MovedPiece) -> bool:
+    """Mark opposing non-king pieces adjacent to the moved piece for death. Returns True if any was marked."""
+    have_any_pieces_been_marked_for_death = False
+    deltas = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
+    opposite_side = "white" if moved_piece["side"] == "black" else "black"
+
+    for delta in deltas:
+        position = [moved_piece["current_position"][0] + delta[0], moved_piece["current_position"][1] + delta[1]]
+        if position[0] < 0 or position[0] > 7 or position[1] < 0 or position[1] > 7:
+            continue
+
+        square = new_game_state["board_state"][position[0]][position[1]] or []
+        if _mark_enemy_non_king_pieces_on_square(square, opposite_side):
+            have_any_pieces_been_marked_for_death = True
+    return have_any_pieces_been_marked_for_death
+
+
+def _mark_pieces_for_death_around_dragon_buffed_movers(new_game_state: GameState, moved_pieces: list[MovedPiece]) -> bool:
+    """Apply the five-stack dragon buff of each piece that moved this turn. Returns True if any piece was marked."""
+    have_any_pieces_been_marked_for_death = False
+    for moved_piece in [mp for mp in moved_pieces if mp["previous_position"][0] is not None and mp["current_position"][0] is not None]:
+        if moved_piece["piece"].get("dragon_buff", 0) < 5:
+            continue
+
+        if _mark_pieces_adjacent_to_moved_piece_for_death(new_game_state, moved_piece):
+            have_any_pieces_been_marked_for_death = True
+    return have_any_pieces_been_marked_for_death
+
+
 def handle_endgame_conditions(old_game_state: GameState, new_game_state: GameState, moved_pieces: list[MovedPiece], is_valid_game_state: bool, should_increment_turn_count: bool) -> bool:
     """Check/checkmate detection, marked-for-death application, stun skip, and monster healing."""
     # Check and checkmate logic
@@ -233,23 +271,7 @@ def handle_endgame_conditions(old_game_state: GameState, new_game_state: GameSta
     # but only do this is new_game_state's turn count is greater than old_game_state's turn count or when queen_reset is True for new_game_state but False for old_game_state
     have_any_pieces_been_marked_for_death = False
     if new_game_state["turn_count"] > old_game_state["turn_count"] or (new_game_state["queen_reset"] and not old_game_state["queen_reset"]):
-        for moved_piece in [mp for mp in moved_pieces if mp["previous_position"][0] is not None and mp["current_position"][0] is not None]:
-            if moved_piece["piece"].get("dragon_buff", 0) < 5:
-                continue
-
-            deltas = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
-            opposite_side = "white" if moved_piece["side"] == "black" else "black"
-
-            for delta in deltas:
-                position = [moved_piece["current_position"][0] + delta[0], moved_piece["current_position"][1] + delta[1]]
-                if position[0] < 0 or position[0] > 7 or position[1] < 0 or position[1] > 7:
-                    continue
-                
-                square = new_game_state["board_state"][position[0]][position[1]] or []
-                for piece in square:
-                    if opposite_side in piece.get("type") and "king" not in piece.get("type"):
-                        piece["marked_for_death"] = True
-                        have_any_pieces_been_marked_for_death = True
+        have_any_pieces_been_marked_for_death = _mark_pieces_for_death_around_dragon_buffed_movers(new_game_state, moved_pieces)
 
     # Checkmate check runs after marks are applied so that marked-for-death surrenders
     # (which could open an escape square for the king) are considered before declaring checkmate.
@@ -262,13 +284,9 @@ def handle_endgame_conditions(old_game_state: GameState, new_game_state: GameSta
     # if there are pieces marked for death in old game state and none marked for death this turn but all of the current player's pieces are stunned increment turn count by 1
     # (this is different from the current are_all_non_king_pieces_stunned() because the side that is supposed to be moving this turn should be assessed
     have_any_pieces_been_marked_for_death_in_past = False
-    for row in range(len(old_game_state["board_state"])):
-        for col in range(len(old_game_state["board_state"][row])):
-            square = old_game_state["board_state"][row][col] or []
-
-            for piece in square:
-                if piece.get("marked_for_death", False):
-                    have_any_pieces_been_marked_for_death_in_past = True
+    for _, _, piece in iter_pieces(old_game_state["board_state"]):
+        if piece.get("marked_for_death", False):
+            have_any_pieces_been_marked_for_death_in_past = True
     
     if have_any_pieces_been_marked_for_death_in_past \
         and not have_any_pieces_been_marked_for_death \
@@ -387,10 +405,6 @@ def simulate_game_update(old_game_state: GameState, new_game_state: GameState) -
 
 def unmark_all_pieces_marked_for_death(new_game_state: GameState) -> None:
     """Clear marked_for_death flag on all pieces after a valid sacrifice selection."""
-    for row in range(len(new_game_state["board_state"])):
-        for col in range(len(new_game_state["board_state"][row])):
-            square = new_game_state["board_state"][row][col] or []
-
-            for piece in square:
-                if piece.get("marked_for_death", False):
-                    piece["marked_for_death"] = False
+    for _, _, piece in iter_pieces(new_game_state["board_state"]):
+        if piece.get("marked_for_death", False):
+            piece["marked_for_death"] = False

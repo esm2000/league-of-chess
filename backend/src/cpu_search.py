@@ -15,6 +15,7 @@ import threading
 import time
 from typing import Optional
 
+from src.board import iter_pieces
 import src.cpu_player as cpu_player
 import src.utils as utils
 from src.cpu_eval import MATE_SCORE, evaluate, get_material_value, get_square_bonus
@@ -77,11 +78,9 @@ def _is_game_over(game_state: GameState) -> bool:
 
 def _find_pieces(game_state: GameState, predicate) -> list[tuple[list, dict]]:
     found = []
-    for row in range(8):
-        for col in range(8):
-            for piece in game_state["board_state"][row][col] or []:
-                if predicate(piece):
-                    found.append(([row, col], piece))
+    for row, col, piece in iter_pieces(game_state["board_state"]):
+        if predicate(piece):
+            found.append(([row, col], piece))
     return found
 
 
@@ -96,9 +95,8 @@ def get_forced_action(game_state: GameState, side: str) -> Optional[dict]:
 
     promotion_row = 7 if side == "black" else 0
     for col in range(8):
-        for piece in game_state["board_state"][promotion_row][col] or []:
-            if piece.get("type") == f"{side}_pawn":
-                return {"type": "promote", "from_pos": [promotion_row, col], "piece_type": f"{side}_{PROMOTION_PIECE}"}
+        if cpu_player._square_has_piece_type(game_state["board_state"][promotion_row][col], f"{side}_pawn"):
+            return {"type": "promote", "from_pos": [promotion_row, col], "piece_type": f"{side}_{PROMOTION_PIECE}"}
 
     marked = _find_pieces(
         game_state,
@@ -122,6 +120,14 @@ def get_forced_action(game_state: GameState, side: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 # Applying actions
 # ---------------------------------------------------------------------------
+
+def _clear_first_full_bishop_debuff(square: list, piece_type: str) -> None:
+    """Reset the debuff of the first piece of this type on the square that has full stacks."""
+    for piece in square:
+        if piece.get("type") == piece_type and piece.get("bishop_debuff", 0) == 3:
+            piece["bishop_debuff"] = 0
+            break
+
 
 def mutate_for_action(old_state: GameState, new_state: GameState, action: dict, side: str) -> None:
     """Edit new_state the way a client would to submit `action`."""
@@ -158,10 +164,7 @@ def mutate_for_action(old_state: GameState, new_state: GameState, action: dict, 
         new_state["captured_pieces"][side].append(piece_type)
         new_state["bishop_special_captures"] = [{"position": [row, col], "type": piece_type}]
     elif action_type == "bishop_spare":
-        for piece in square:
-            if piece.get("type") == piece_type and piece.get("bishop_debuff", 0) == 3:
-                piece["bishop_debuff"] = 0
-                break
+        _clear_first_full_bishop_debuff(square, piece_type)
 
 
 def apply_action(game_state: GameState, action: dict, side: str) -> Optional[GameState]:
@@ -384,6 +387,36 @@ def _is_reversal(action: dict, last_own_move: Optional[dict]) -> bool:
     )
 
 
+def _search_candidates(searcher: _Searcher, candidates: list[dict], depth: int, scores: list) -> None:
+    """Search each candidate to `depth`, appending its score to `scores` as it finishes.
+
+    Raises SearchTimeout when the time runs out; `scores` then holds the finished ones.
+    """
+    alpha = -float("inf")
+    for candidate in candidates:
+        # Search with a slightly widened window so near-ties keep exact scores.
+        score = searcher.search(candidate["child"], depth - 1, alpha - TIE_BREAK_MARGIN - 1, float("inf"), 1)
+        score -= candidate["penalty"]
+        scores.append(score)
+        alpha = max(alpha, score)
+
+
+def _keep_partial_scores(candidates: list[dict], scores: list, depth: int, completed_depth: float) -> float:
+    """Record the scores of a depth cut short by the timeout and return the completed depth.
+
+    The first move searched is the previous best, so any finished move that
+    beats it at this depth is a real improvement. Unfinished moves are
+    dropped below the finished ones rather than compared across depths.
+    """
+    if not scores:
+        return completed_depth
+    for candidate, score in zip(candidates, scores):
+        candidate["score"] = score
+    for candidate in candidates[len(scores):]:
+        candidate["score"] = -float("inf")
+    return depth - 0.5
+
+
 def _search_root(game_state: GameState, side: str, searcher: _Searcher, max_depth: int,
                  last_own_move: Optional[dict]) -> tuple[list[dict], float]:
     """Score every legal root action by iterative deepening until the time runs out."""
@@ -404,24 +437,10 @@ def _search_root(game_state: GameState, side: str, searcher: _Searcher, max_dept
     for depth in range(1, max_depth + 1):
         candidates.sort(key=lambda candidate: -candidate["score"])
         scores = []
-        alpha = -float("inf")
         try:
-            for candidate in candidates:
-                # Search with a slightly widened window so near-ties keep exact scores.
-                score = searcher.search(candidate["child"], depth - 1, alpha - TIE_BREAK_MARGIN - 1, float("inf"), 1)
-                score -= candidate["penalty"]
-                scores.append(score)
-                alpha = max(alpha, score)
+            _search_candidates(searcher, candidates, depth, scores)
         except SearchTimeout:
-            # The first move searched is the previous best, so any finished move that
-            # beats it at this depth is a real improvement. Unfinished moves are
-            # dropped below the finished ones rather than compared across depths.
-            if scores:
-                for candidate, score in zip(candidates, scores):
-                    candidate["score"] = score
-                for candidate in candidates[len(scores):]:
-                    candidate["score"] = -float("inf")
-                completed_depth = depth - 0.5
+            completed_depth = _keep_partial_scores(candidates, scores, depth, completed_depth)
             break
         for candidate, score in zip(candidates, scores):
             candidate["score"] = score
