@@ -1,10 +1,11 @@
 # League of Chess Patch 1.1
 
 ## Introduction
-An online revision of the classic game of Chess. The idea came from a [thread](https://www.reddit.com/r/leagueoflegends/comments/3yf3d3/chess_patch_11_notes_by_riot_games/) posted to Reddit that parodied the balance of a video game. However, the rules were so intriguing that I was interested in bringing it to life. 
+An online revision of the classic game of Chess. The idea came from a [thread](https://www.reddit.com/r/leagueoflegends/comments/3yf3d3/chess_patch_11_notes_by_riot_games/) posted to Reddit that parodied the balance of a video game. However, the rules were so intriguing that I was interested in bringing it to life.
 
 **THIS IS STILL A WORK IN PROGRESS**
-Roadmap is included in its own section below
+
+The roadmap is included in its own section below.
 
 ## Quickstart
 
@@ -76,7 +77,7 @@ cd frontend && npm start
 
 Open http://localhost:3000 in your browser.
 
-#### Rule Asset Capture
+### Rule Asset Capture
 
 Rule screenshots and GIFs can be regenerated from deterministic capture scenes instead of manual screenshots:
 
@@ -97,26 +98,26 @@ cd frontend && npm run capture:replay -- --game-id <id> --skip-build --output /t
 
 Generated GIFs are saved to `replays/` by default. Use these to quickly verify replay correctness after changes to game mechanics or the replay system.
 
-### Unit Tests
+### Tests
 
-To run unit tests navigate to root directory of folder and run the following in your terminal
+To run the tests, navigate to the project root and run the following in your terminal. The integration tests need a running MongoDB instance (see Local Development above).
 
+```bash
+python3 -m venv env
+source env/bin/activate
+pip install -r backend/requirements.txt
+PYTHONPATH="$PWD/backend" pytest -n auto
 ```
-% python3 -m venv env
-% source env/bin/activate
-% pip install -r backend/requirements.txt
-% PYTHONPATH="$PWD/backend" pytest -n auto
-```
 
-Use `PYTHONPATH="$PWD/backend" pytest -o log_cli=true --log-cli-level=DEBUG` if you need to debug (note: `-n auto` is incompatible with `-s` and log output flags, drop it when debugging).
+Use `PYTHONPATH="$PWD/backend" pytest -o log_cli=true --log-cli-level=DEBUG` if you need to debug (note: `-n auto` is incompatible with `-s` and log output flags, so drop it when debugging).
 
 ## Patch Notes
-There are quite a few changes here that will dramatically alter gameplay, especially large buffs to Bishops and Queens as well as some nerf for Knights and Rooks.
+There are quite a few changes here that will dramatically alter gameplay, especially large buffs to Bishops and Queens as well as some nerfs for Knights and Rooks.
 
 ### Chessman Updates
 
 #### Pawns
-To speed up games, the behavior of pawns where altered. Pawns often determine the structure of a game.
+To speed up games, the behavior of pawns was altered. Pawns often determine the structure of a game.
 
 * If your average piece value is at least 2 points higher than your opponent's, your pawns become more effective against enemy pawns. Their capture range extends to directly in front of them as opposed to diagonals, but only when capturing other pawns.
 * If your average piece value is at least 3 points higher than your opponent's, your pawns become more effective defending against enemy pawns. They can no longer be captured by enemy pawns.
@@ -124,31 +125,32 @@ To speed up games, the behavior of pawns where altered. Pawns often determine th
 #### Knights
 The ponies of the board were a bit strong, especially in the early game. This change brings them more in line with other units by removing their ability to ignore unit collision and will allow other pieces more counterplay against Knights.
 
-* No longer can jump over other units
+* Knights can no longer jump over other units.
 
 #### Bishops
-As long range marksmen, bishops excel at dealing damage from long ranges, but are easily flanked and picked off by other units. This change will more clearly define these strengths at a distance and weaknesses in close combat.
+As long-range marksmen, Bishops excel at dealing damage from long ranges, but are easily flanked and picked off by other units. This change will more clearly define these strengths at a distance and weaknesses in close combat.
 
 * Bishops' movement and capture actions Energize them, building up to 100 stacks. Upon reaching full stacks, the Bishop's next capture action can capture other pieces by landing on any square diagonally adjacent to the opponent's piece.
-* Bishops can now be captured by landing on any square adjacent to it, even those not on diagonals.
+* Bishops can now be captured by landing on any square adjacent to them, even those not on diagonals.
 * Additionally, if a Bishop is threatening to capture a piece, at the end of the Bishop's turn the opposing piece gets a stack of a debuff. On the third hit of the debuff, the Bishop may immediately capture the enemy piece.
 
 #### Rooks
-Rooks have long abused their ability to control an entire file, or row of squares, and dominate the flow of the board. All pieces control over files are being toned down, but it was decided to nerf the powers of Rooks regardless just for good measure. The mid game power of Rooks was too high for a piece meant to shine late game. The changes below reflect both of these, and will separate the good Rooks from the great ones.
+Rooks have long abused their ability to control an entire file, or row of squares, and dominate the flow of the board. All pieces' control over files is being toned down, but it was decided to nerf the powers of Rooks regardless just for good measure. The mid-game power of Rooks was too high for a piece meant to shine in the late game. The changes below reflect both of these, and will separate the good Rooks from the great ones.
 
-* Rooks movement and capture range now scales with game length. It begins at 3 and gains 1 maximum movement and capture range every 5 turns after the 10th turn of the game.
+* Rooks' movement and capture range now scales with game length. It begins at 3 and gains 1 maximum movement and capture range every 5 turns after the 10th turn of the game.
 
 #### Queens
-Queens have long been a strong piece and because of the dynamic gameplay they offer they're being buffed.
+Queens have long been a strong piece, and because of the dynamic gameplay they offer, they're being buffed.
 
 * If a Queen moves but does not capture an enemy piece, it stuns all enemy pieces adjacent to it for 1 turn.
-* Additionally, Queens now reset on kills and assists. If a Queen captures a piece and is not in danger of being capture herself afterward, she gains the ability to move or capture again. Assists are defined as being able to capture a piece, but allowing another unit to last hit it instead.
+* Additionally, Queens now reset on kills and assists. If a Queen captures a piece and is not in danger of being captured herself afterward, she gains the ability to move or capture again. Assists are defined as being able to capture a piece, but allowing another unit to last hit it instead.
 * A stunned Queen cannot move, so she does not get a reset from an assist while she is stunned.
 
 #### Kings
 We felt Kings were not making a big enough impact and were boring and uninteresting to play, so we are adding minigames to them.
+
 * Every 10 turns, a Sword in the Stone appears on a random location on the map. The King can pick up the sword and prove himself as the rightful ruler of the throne. Upon picking up the sword, he gets the Divine Right buff, which allows him to prevent 1 instance of check or checkmate.
-* Additionally, Kings now benefit from his teammates killing enemy units. For every enemy unit that is captured that is not captured by the King, the King gets +1 gold. The King can use his gold to purchase additional units upon visiting his base (starting square), with an exchange rate of 2 gold per 1 point value of the piece being bought. However, Queens cannot be bought in this way.
+* Additionally, Kings now benefit from their teammates killing enemy units. For every enemy unit that is captured that is not captured by the King, the King gets +1 gold. The King can use his gold to purchase additional units upon visiting his base (starting square), with an exchange rate of 2 gold per 1 point value of the piece being bought. However, Queens cannot be bought in this way.
 
 ### General Gameplay Updates
 
@@ -158,50 +160,50 @@ As mentioned previously with the Rook nerfs, pieces' abilities to monopolize con
 * Pieces moving down a file cannot move past the center unless they are already on the center. The center is defined as the 4x4 square in the center of the board, enclosed between c3, c6, f3, and f6.
 
 #### White Side Advantage
-For millennia White side players have had the advantage in winrate over their Black side counterparts. To maintain game balance slight adjustments are being made to give Black players a better competitive chance. 
+For millennia White side players have had the advantage in win rate over their Black side counterparts. To maintain game balance, slight adjustments are being made to give Black players a better competitive chance.
 
 * Black players now start the game with a pawn on d6 instead of d7.
 
 #### Neutral Objectives
-As part of an attempt to quicken the pace of games, a few neutral objectives are being added to the board so that players are more inclined to break mid game gridlocks.
+As part of an attempt to quicken the pace of games, a few neutral objectives are being added to the board so that players are more inclined to break mid-game gridlocks.
 
-These objectives take the form of neutral pieces that can be captured. This occurs by bringing a piece's hitpoint to 0. Moving a unit adjacent or on top of the neutral piece removes 1 hitpoint. However, pieces that spend more than 1 turn adjacent or on top of a neutral piece are immediately destroyed.
+These objectives take the form of neutral pieces that can be captured. This occurs by bringing the neutral piece's hit points to 0. Moving a unit adjacent to or on top of the neutral piece removes 1 hit point. However, pieces that spend more than 1 turn adjacent to or on top of a neutral piece are immediately destroyed.
 
 If a neutral monster goes 3 turns without losing health, it is instantly healed to full health.
 
-Buffs granted by capturing neutral pieces are given to the player who reduces its health to 0.
+Buffs granted by capturing neutral pieces are given to the player who reduces the piece's health to 0.
 
 *Dragon: 5 hp*
 
-Every 10 turns, the Dragon spawns on the h4 square. Capturing dragon grants a stacking buff.
+Every 10 turns, the Dragon spawns on the h4 square. Capturing the Dragon grants a stacking buff.
 
-- 1 stack - Pawns gain +1 movement 
+- 1 stack - Pawns gain +1 movement
 - 2 stacks - All pieces deal +1 bonus damage to neutral pieces
-- 3 stacks - Pieces ignore unit collision with ally pawns 
-- 4 stacks - Pieces ignore unit collision with ally units 
-- 5 stacks - Pieces can capture enemy units by occupying an adjacent square. Only 1 unit per turn can be captured still, and in cases where multiple units can be captured in this way, it is up to the opponent's choice which to lose. This buff lasts 3 turns.
+- 3 stacks - Pieces ignore unit collision with ally pawns
+- 4 stacks - Pieces ignore unit collision with ally units
+- 5 stacks - Pieces can capture enemy units by occupying an adjacent square. Still, only 1 unit per turn can be captured, and in cases where multiple units can be captured in this way, the opponent chooses which to lose. This buff lasts 3 turns.
 
 *Board Herald: 5 hp*
 
-Every 10 turns, spawns on the a5 square. Grants a 4-turn buff only to the piece who captured it. Pawns adjacent to the piece can capture other pawns and pieces 1 square in front of them.
+Spawns on the a5 square every 10 turns. Grants a 4-turn buff only to the piece that captured it. Pawns adjacent to the piece can capture other pawns and pieces 1 square in front of them.
 
 *Baron Nashor: 10 hp*
 
-Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff to all pawns. All ally pawns can capture other pawns and pieces 1 square in front of them. Additionally they cannot be captured by other pawns. If enemy pawns currently are immune to your pawns, Baron buff negates this for the duration of the buff.
+Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff to all pawns. All ally pawns can capture other pawns and pieces 1 square in front of them. Additionally, they cannot be captured by other pawns. If enemy pawns are currently immune to your pawns, the Baron buff negates this for the duration of the buff.
 
-#### Credits
+## Credits
 
 * Original concept by /u/Zaaptastic on /r/leagueoflegends
 * Piece assets by Dani Maccari - https://dani-maccari.itch.io/
-* Dragon asset by kukuchangmin - https://www.deviantart.com/kukuchangmin 
+* Dragon asset by kukuchangmin - https://www.deviantart.com/kukuchangmin
 * Board Herald asset by u/Hamzilla15 on /r/leagueoflegends - https://www.reddit.com/r/leagueoflegends/comments/6qvj71/did_some_pixel_art_of_baron_nashor_for_the_pixel/
 * Baron Nashor asset by ThumbsDown - https://thumbz-down.tumblr.com/post/122327767691/baron-nashor-from-league-of-legends-i-did-a-while
-* Title Font by Yuji Oshimoto - http://www.o4.jp.org 
+* Title Font by Yuji Oshimoto - http://www.o4.jp.org
 * Victory/Defeat Text by /u/gmedley - https://www.reddit.com/r/PixelArt/comments/4qm2rf/oc_3d_victorydefeat_text/
 
-#### Roadmap
+## Roadmap
 
-##### Frontend
+### Frontend
 * board ✅
 * rudimentary GameStateContext to be built further upon ✅
 * white and black players ✅
@@ -220,7 +222,7 @@ Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff
 * Allow user to restart game from HUD (small button in corner) ✅
 * rename game to League of Chess ✅
 * for consistency add recursion to convertKeysToSnakeCase() and convertKeysToCamelCase() ✅
-* provide UI to indicate neutral monster buffs (color tint or small monster icons next to pieces + number for stacked buffs) + (board herld buff spreading to pawn must be handled on frontend) ✅
+* provide UI to indicate neutral monster buffs (color tint or small monster icons next to pieces + number for stacked buffs) + (board herald buff spreading to pawn must be handled on frontend) ✅
 * change favicon and website/tab title ✅
 * add castle button ✅
 * make victory and defeat UI transparent ✅
@@ -232,18 +234,17 @@ Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff
 * redo assets for rules ✅
 * make extra-turn reason indicator more obvious (e.g. queen assist/kill)
 
-##### Backend 
-* MongoDB database  ✅
-* fastAPI ✅
+### Backend
+* MongoDB database ✅
+* FastAPI ✅
     - POST game (creates gameState object, along with other game oriented information as seen in GameStateContext.js) ✅
     - GET game ✅
-    - DELETE game ✅
     - PUT game (only an API endpoint that allows for updates to gamestate object) ✅
 * hook up endpoints to backend (at this stage enemy pieces incapable of moving) ✅
 * expand PUT game with game logic, MUST BE DEVELOPED WITH pytest unit tests ✅
     - getPossibleMoves() (ignore buff logic for now)
         - getPossibleMovesForPawn() ✅
-        - getPossibleMovesForKnignt() ✅
+        - getPossibleMovesForKnight() ✅
         - getPossibleMovesForBishop() ✅
         - getPossibleMovesForRook() ✅
         - getPossibleMovesForQueen() ✅
@@ -255,9 +256,8 @@ Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff
     - add type annotations, module/function docstrings, and TypedDicts (especially GameState) to improve code maintainability ✅
     - finalize shop and pawn exchange logic (and UI) ✅
     - expand getPossibleMoves() to be able to dynamically take into consideration neutral monster buffs (while finalizing UI) ✅
-    - clean up PUT game endpoint for easier readibility and maintainability ✅
+    - clean up PUT game endpoint for easier readability and maintainability ✅
 * Finishing touches on frontend
-* Enhance instructions with local database setup ✅
 * AI - https://www.chessprogramming.org/Evaluation#Publications (see [docs/cpu-eval-research.md](docs/cpu-eval-research.md) for compiled research)
     - rudimentary EASY enemy AI (chooses random moves from possible moves) ✅
     - ADVANCED (HARD) enemy AI: evaluation function + lookahead search, about 5 seconds per move ✅
@@ -265,7 +265,7 @@ Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff
 * Log moves to a `game_moves` collection for full game history and bug report tracing ✅
 * provide mechanism for user bug reports (frontend sends game id and user feedback to backend and backend records info) ✅
 
-##### Production-Ready Development
+### Production-Ready Development
 * Restructure project for deployment ✅
 * Dockerize project with Docker Compose ✅
 * Add database setup to instructions in README ✅
@@ -276,5 +276,5 @@ Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff
 * Create a Kubernetes deployment script and a configuration file
 * Deploy
 
-##### Known Bugs (to be addressed later)
-* "auto dark mode for web contents" experimental chrome feature (chrome://flags) messes up the color scheme
+### Known Bugs (to be addressed later)
+* "auto dark mode for web contents" experimental Chrome feature (chrome://flags) messes up the color scheme
