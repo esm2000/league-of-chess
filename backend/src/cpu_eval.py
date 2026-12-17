@@ -151,7 +151,9 @@ def get_material_value(piece_type: str, turn_count: int = 0) -> int:
     if "bishop" in piece_type:
         return BISHOP_VALUE
     if "rook" in piece_type:
-        return ROOK_BASE_VALUE + ROOK_VALUE_PER_EXTRA_RANGE * (get_rook_range(turn_count) - ROOK_BASE_RANGE)
+        return ROOK_BASE_VALUE + ROOK_VALUE_PER_EXTRA_RANGE * (
+            get_rook_range(turn_count) - ROOK_BASE_RANGE
+        )
     if "queen" in piece_type:
         return QUEEN_VALUE
     return 0
@@ -188,12 +190,14 @@ def _get_live_monsters(board_state: list) -> list[dict]:
         piece = _find_piece_of_type(board_state[row][col], monster_type)
         if piece is None:
             continue
-        live.append({
-            "type": monster_type,
-            "position": info["position"],
-            "health": piece.get("health", info["max_health"]),
-            "max_health": info["max_health"],
-        })
+        live.append(
+            {
+                "type": monster_type,
+                "position": info["position"],
+                "health": piece.get("health", info["max_health"]),
+                "max_health": info["max_health"],
+            }
+        )
     return live
 
 
@@ -226,8 +230,15 @@ def _can_escape_kill_mark(piece: Piece, side: str, turn_count: int) -> bool:
     return next_owner_turn + 1 <= kill_mark
 
 
-def _score_piece(piece: Piece, side: str, row: int, col: int, turn_count: int,
-                 live_monsters: list[dict], spawn_squares: list[list]) -> float:
+def _score_piece(
+    piece: Piece,
+    side: str,
+    row: int,
+    col: int,
+    turn_count: int,
+    live_monsters: list[dict],
+    spawn_squares: list[list],
+) -> float:
     piece_type = piece["type"]
     value = get_material_value(piece_type, turn_count)
     score = value + get_square_bonus(piece_type, row, col)
@@ -289,8 +300,9 @@ def _score_side_globals(game_state: GameState, side: str, pawn_count: int) -> fl
     return score
 
 
-def _count_piece_in_zones(pieces_in_zone: dict, live_monsters: list[dict], row: int, col: int,
-                          piece_side: str) -> None:
+def _count_piece_in_zones(
+    pieces_in_zone: dict, live_monsters: list[dict], row: int, col: int, piece_side: str
+) -> None:
     """Add one to `piece_side`'s count for every live monster whose zone covers the square."""
     for monster in live_monsters:
         if _in_zone(row, col, monster["position"]):
@@ -321,7 +333,9 @@ def evaluate(game_state: GameState, side: str = "black") -> int:
     pawn_counts = {"white": 0, "black": 0}
     non_king_counts = {"white": 0, "black": 0}
     lowest_marked_value = {"white": None, "black": None}
-    pieces_in_zone = {monster["type"]: {"white": 0, "black": 0} for monster in live_monsters}
+    pieces_in_zone = {
+        monster["type"]: {"white": 0, "black": 0} for monster in live_monsters
+    }
 
     for row, col, piece in iter_pieces(board_state):
         piece_type = piece.get("type", "")
@@ -339,7 +353,9 @@ def evaluate(game_state: GameState, side: str = "black") -> int:
         if piece.get("marked_for_death"):
             value = get_material_value(piece_type, turn_count)
             current = lowest_marked_value[piece_side]
-            lowest_marked_value[piece_side] = value if current is None else min(current, value)
+            lowest_marked_value[piece_side] = (
+                value if current is None else min(current, value)
+            )
         if live_monsters:
             _count_piece_in_zones(pieces_in_zone, live_monsters, row, col, piece_side)
 
@@ -348,7 +364,9 @@ def evaluate(game_state: GameState, side: str = "black") -> int:
         return 0
 
     for current_side in SIDES:
-        totals[current_side] += _score_side_globals(game_state, current_side, pawn_counts[current_side])
+        totals[current_side] += _score_side_globals(
+            game_state, current_side, pawn_counts[current_side]
+        )
         # A side with marked pieces must surrender exactly one of them.
         if lowest_marked_value[current_side] is not None:
             totals[current_side] -= lowest_marked_value[current_side]

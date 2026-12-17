@@ -11,7 +11,11 @@ from src.moves._helpers import (
 )
 
 
-def get_moves_for_rook(curr_game_state: GameState, prev_game_state: GameState | None, curr_position: Position) -> MoveResult:
+def get_moves_for_rook(
+    curr_game_state: GameState,
+    prev_game_state: GameState | None,
+    curr_position: Position,
+) -> MoveResult:
     """Generate all legal moves for a rook at curr_position."""
     evaluate_current_position(curr_position, curr_game_state)
     piece_in_play = None
@@ -41,7 +45,18 @@ def get_moves_for_rook(curr_game_state: GameState, prev_game_state: GameState | 
 
     directions = [[0, 1], [1, 0], [0, -1], [-1, 0]]
     for direction in directions:
-        _add_sliding_moves(curr_game_state, curr_position, direction, side, opposing_side, dragon_buff, possible_moves, possible_captures, threatening_move, range_limit)
+        _add_sliding_moves(
+            curr_game_state,
+            curr_position,
+            direction,
+            side,
+            opposing_side,
+            dragon_buff,
+            possible_moves,
+            possible_captures,
+            threatening_move,
+            range_limit,
+        )
 
     # Define constants for each side
     start_row = 7 if side == "white" else 0
@@ -55,11 +70,32 @@ def get_moves_for_rook(curr_game_state: GameState, prev_game_state: GameState | 
     )
     if king_present and not curr_game_state["castle_log"][side]["has_king_moved"]:
         # Determine valid rook moves
-        if curr_position == [start_row, rook_cols["left"]] and not curr_game_state["castle_log"][side]["has_left_rook_moved"]:
+        if (
+            curr_position == [start_row, rook_cols["left"]]
+            and not curr_game_state["castle_log"][side]["has_left_rook_moved"]
+        ):
             castle_moves.append([start_row, rook_targets["left"]])
-        elif curr_position == [start_row, rook_cols["right"]] and not curr_game_state["castle_log"][side]["has_right_rook_moved"]:
+        elif (
+            curr_position == [start_row, rook_cols["right"]]
+            and not curr_game_state["castle_log"][side]["has_right_rook_moved"]
+        ):
             castle_moves.append([start_row, rook_targets["right"]])
     if dragon_buff >= 5:
-        _add_marked_for_death_threats(possible_moves, threatening_move, opposing_side, curr_game_state["board_state"])
+        _add_marked_for_death_threats(
+            possible_moves,
+            threatening_move,
+            opposing_side,
+            curr_game_state["board_state"],
+        )
 
-    return process_possible_moves_dict(curr_game_state, curr_position, side, {"possible_moves": possible_moves, "possible_captures": possible_captures, "threatening_move": threatening_move, "castle_moves": castle_moves})
+    return process_possible_moves_dict(
+        curr_game_state,
+        curr_position,
+        side,
+        {
+            "possible_moves": possible_moves,
+            "possible_captures": possible_captures,
+            "threatening_move": threatening_move,
+            "castle_moves": castle_moves,
+        },
+    )

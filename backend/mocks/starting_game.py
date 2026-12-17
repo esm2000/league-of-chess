@@ -25,26 +25,26 @@ starting_game = {
     "castle_log": {
         "white": {
             "has_king_moved": False,
-            "has_left_rook_moved": False, 
-            "has_right_rook_moved": False
-        }, 
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
         "black": {
             "has_king_moved": False,
-            "has_left_rook_moved": False, 
-            "has_right_rook_moved": False
-        }
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
     },
     "neutral_buff_log": {
         "white": {
-            "dragon": {"stacks":0, "turn": 0},
+            "dragon": {"stacks": 0, "turn": 0},
             "board_herald": {"active": False, "turn": 0},
-            "baron_nashor": {"active": False, "turn": 0}
+            "baron_nashor": {"active": False, "turn": 0},
         },
         "black": {
-            "dragon": {"stacks":0, "turn": 0},
+            "dragon": {"stacks": 0, "turn": 0},
             "board_herald": {"active": False, "turn": 0},
-            "baron_nashor": {"active": False, "turn": 0}
-        }
+            "baron_nashor": {"active": False, "turn": 0},
+        },
     },
     "cpu_id": None,
     "last_checked_by_cpu": None,
@@ -62,14 +62,14 @@ starting_game = {
             [{"type": "black_rook"}],
         ],
         [
-            [{"type": "black_pawn", "pawn_buff": 0}], 
+            [{"type": "black_pawn", "pawn_buff": 0}],
             [{"type": "black_pawn", "pawn_buff": 0}],
             [{"type": "black_pawn", "pawn_buff": 0}],
             None,
             [{"type": "black_pawn", "pawn_buff": 0}],
             [{"type": "black_pawn", "pawn_buff": 0}],
             [{"type": "black_pawn", "pawn_buff": 0}],
-            [{"type": "black_pawn", "pawn_buff": 0}]
+            [{"type": "black_pawn", "pawn_buff": 0}],
         ],
         [
             None,
@@ -79,7 +79,7 @@ starting_game = {
             None,
             None,
             None,
-            None
+            None,
         ],
         [None] * 8,
         [None] * 8,
@@ -94,6 +94,6 @@ starting_game = {
             [{"type": "white_bishop", "energize_stacks": 0}],
             [{"type": "white_knight"}],
             [{"type": "white_rook"}],
-        ]
-    ]
+        ],
+    ],
 }

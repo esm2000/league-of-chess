@@ -42,9 +42,12 @@ def get_mongo_client():
 # Backwards-compatible module-level alias used by api.py
 class _LazyClient:
     """Proxy that defers MongoClient creation until first attribute access."""
+
     def __getattr__(self, name):
         return getattr(get_mongo_client(), name)
+
     def __getitem__(self, name):
         return get_mongo_client()[name]
+
 
 mongo_client = _LazyClient()

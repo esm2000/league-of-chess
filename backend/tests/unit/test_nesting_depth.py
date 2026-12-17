@@ -68,7 +68,9 @@ def find_violations(path):
         depth, line = get_nesting_depth(node.body)
         if depth > MAX_NESTING_DEPTH:
             relative_path = path.relative_to(BACKEND_DIR)
-            violations.append(f"{relative_path}:{node.lineno} {node.name} reaches depth {depth} at line {line}")
+            violations.append(
+                f"{relative_path}:{node.lineno} {node.name} reaches depth {depth} at line {line}"
+            )
     return violations
 
 

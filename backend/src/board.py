@@ -8,7 +8,9 @@ from typing import Iterator, Optional
 from src.types import BoardState, Piece
 
 
-def iter_squares(board_state: BoardState) -> Iterator[tuple[int, int, Optional[list[Piece]]]]:
+def iter_squares(
+    board_state: BoardState,
+) -> Iterator[tuple[int, int, Optional[list[Piece]]]]:
     """Yield (row, col, square) for every square, row by row. Empty squares are None or []."""
     for row_index, row in enumerate(board_state):
         for col_index, square in enumerate(row):

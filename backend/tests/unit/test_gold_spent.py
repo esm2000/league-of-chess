@@ -74,34 +74,44 @@ def _make_game_state(captured_pieces, gold_count):
 
 def test_capture_gives_1_gold_for_pawn():
     old = _make_game_state({"white": [], "black": []}, {"white": 0, "black": 0})
-    new = _make_game_state({"white": ["black_pawn"], "black": []}, {"white": 0, "black": 0})
+    new = _make_game_state(
+        {"white": ["black_pawn"], "black": []}, {"white": 0, "black": 0}
+    )
     update_gold_count(old, new, {"white": 0, "black": 0})
     assert new["gold_count"] == {"white": 1, "black": 0}
 
 
 def test_capture_gives_1_gold_for_queen():
     old = _make_game_state({"white": [], "black": []}, {"white": 0, "black": 0})
-    new = _make_game_state({"white": ["black_queen"], "black": []}, {"white": 0, "black": 0})
+    new = _make_game_state(
+        {"white": ["black_queen"], "black": []}, {"white": 0, "black": 0}
+    )
     update_gold_count(old, new, {"white": 0, "black": 0})
     assert new["gold_count"] == {"white": 1, "black": 0}
 
 
 def test_capture_gives_1_gold_for_rook():
     old = _make_game_state({"white": [], "black": []}, {"white": 0, "black": 0})
-    new = _make_game_state({"white": ["black_rook"], "black": []}, {"white": 0, "black": 0})
+    new = _make_game_state(
+        {"white": ["black_rook"], "black": []}, {"white": 0, "black": 0}
+    )
     update_gold_count(old, new, {"white": 0, "black": 0})
     assert new["gold_count"] == {"white": 1, "black": 0}
 
 
 def test_multiple_captures_give_1_gold_each():
     old = _make_game_state({"white": [], "black": []}, {"white": 0, "black": 0})
-    new = _make_game_state({"white": ["black_pawn", "black_knight"], "black": []}, {"white": 0, "black": 0})
+    new = _make_game_state(
+        {"white": ["black_pawn", "black_knight"], "black": []}, {"white": 0, "black": 0}
+    )
     update_gold_count(old, new, {"white": 0, "black": 0})
     assert new["gold_count"] == {"white": 2, "black": 0}
 
 
 def test_capture_gold_and_shop_deduction_combined():
     old = _make_game_state({"white": [], "black": []}, {"white": 5, "black": 0})
-    new = _make_game_state({"white": ["black_pawn"], "black": []}, {"white": 5, "black": 0})
+    new = _make_game_state(
+        {"white": ["black_pawn"], "black": []}, {"white": 5, "black": 0}
+    )
     update_gold_count(old, new, {"white": 2, "black": 0})
     assert new["gold_count"] == {"white": 4, "black": 0}  # 5 + 1 capture - 2 shop

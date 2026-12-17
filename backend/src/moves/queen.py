@@ -11,7 +11,11 @@ from src.moves._helpers import (
 )
 
 
-def get_moves_for_queen(curr_game_state: GameState, prev_game_state: GameState | None, curr_position: Position) -> MoveResult:
+def get_moves_for_queen(
+    curr_game_state: GameState,
+    prev_game_state: GameState | None,
+    curr_position: Position,
+) -> MoveResult:
     """Generate all legal moves for a queen at curr_position."""
     evaluate_current_position(curr_position, curr_game_state)
     piece_in_play = None
@@ -34,9 +38,33 @@ def get_moves_for_queen(curr_game_state: GameState, prev_game_state: GameState |
 
     directions = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]
     for direction in directions:
-        _add_sliding_moves(curr_game_state, curr_position, direction, side, opposing_side, dragon_buff, possible_moves, possible_captures, threatening_move)
+        _add_sliding_moves(
+            curr_game_state,
+            curr_position,
+            direction,
+            side,
+            opposing_side,
+            dragon_buff,
+            possible_moves,
+            possible_captures,
+            threatening_move,
+        )
 
     if dragon_buff >= 5:
-        _add_marked_for_death_threats(possible_moves, threatening_move, opposing_side, curr_game_state["board_state"])
+        _add_marked_for_death_threats(
+            possible_moves,
+            threatening_move,
+            opposing_side,
+            curr_game_state["board_state"],
+        )
 
-    return process_possible_moves_dict(curr_game_state, curr_position, side, {"possible_moves": possible_moves, "possible_captures": possible_captures, "threatening_move": threatening_move})
+    return process_possible_moves_dict(
+        curr_game_state,
+        curr_position,
+        side,
+        {
+            "possible_moves": possible_moves,
+            "possible_captures": possible_captures,
+            "threatening_move": threatening_move,
+        },
+    )

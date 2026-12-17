@@ -55,6 +55,7 @@ def get_swallowed_crash_count() -> int:
 # State helpers
 # ---------------------------------------------------------------------------
 
+
 def get_side_to_move(game_state: GameState) -> str:
     return "white" if game_state["turn_count"] % 2 == 0 else "black"
 
@@ -88,6 +89,7 @@ def _find_pieces(game_state: GameState, predicate) -> list[tuple[list, dict]]:
 # Forced steps (promotion, surrender, bishop debuff resolution)
 # ---------------------------------------------------------------------------
 
+
 def get_forced_action(game_state: GameState, side: str) -> Optional[dict]:
     """Return the single action `side` must take before a normal move, if any."""
     opposing_side = "white" if side == "black" else "black"
@@ -95,24 +97,40 @@ def get_forced_action(game_state: GameState, side: str) -> Optional[dict]:
 
     promotion_row = 7 if side == "black" else 0
     for col in range(8):
-        if cpu_player._square_has_piece_type(game_state["board_state"][promotion_row][col], f"{side}_pawn"):
-            return {"type": "promote", "from_pos": [promotion_row, col], "piece_type": f"{side}_{PROMOTION_PIECE}"}
+        if cpu_player._square_has_piece_type(
+            game_state["board_state"][promotion_row][col], f"{side}_pawn"
+        ):
+            return {
+                "type": "promote",
+                "from_pos": [promotion_row, col],
+                "piece_type": f"{side}_{PROMOTION_PIECE}",
+            }
 
     marked = _find_pieces(
         game_state,
-        lambda piece: side in piece.get("type", "") and piece.get("marked_for_death", False),
+        lambda piece: side in piece.get("type", "")
+        and piece.get("marked_for_death", False),
     )
     if marked and any(not piece.get("is_stunned", False) for _, piece in marked):
-        position, piece = min(marked, key=lambda entry: get_material_value(entry[1]["type"], turn_count))
+        position, piece = min(
+            marked, key=lambda entry: get_material_value(entry[1]["type"], turn_count)
+        )
         return {"type": "sacrifice", "from_pos": position, "piece_type": piece["type"]}
 
     debuffed = _find_pieces(
         game_state,
-        lambda piece: opposing_side in piece.get("type", "") and piece.get("bishop_debuff", 0) == 3,
+        lambda piece: opposing_side in piece.get("type", "")
+        and piece.get("bishop_debuff", 0) == 3,
     )
     if debuffed:
-        position, piece = max(debuffed, key=lambda entry: get_material_value(entry[1]["type"], turn_count))
-        return {"type": "bishop_capture", "from_pos": position, "piece_type": piece["type"]}
+        position, piece = max(
+            debuffed, key=lambda entry: get_material_value(entry[1]["type"], turn_count)
+        )
+        return {
+            "type": "bishop_capture",
+            "from_pos": position,
+            "piece_type": piece["type"],
+        }
 
     return None
 
@@ -120,6 +138,7 @@ def get_forced_action(game_state: GameState, side: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 # Applying actions
 # ---------------------------------------------------------------------------
+
 
 def _clear_first_full_bishop_debuff(square: list, piece_type: str) -> None:
     """Reset the debuff of the first piece of this type on the square that has full stacks."""
@@ -129,7 +148,9 @@ def _clear_first_full_bishop_debuff(square: list, piece_type: str) -> None:
             break
 
 
-def mutate_for_action(old_state: GameState, new_state: GameState, action: dict, side: str) -> None:
+def mutate_for_action(
+    old_state: GameState, new_state: GameState, action: dict, side: str
+) -> None:
     """Edit new_state the way a client would to submit `action`."""
     action_type = action["type"]
     board = new_state["board_state"]
@@ -137,13 +158,17 @@ def mutate_for_action(old_state: GameState, new_state: GameState, action: dict, 
     if action_type in BOARD_MOVE_TYPES:
         old_state["position_in_play"] = action["from_pos"]
         new_state["position_in_play"] = action["from_pos"]
-        captured = cpu_player._apply_move_to_board(board, action, old_state["board_state"], side)
+        captured = cpu_player._apply_move_to_board(
+            board, action, old_state["board_state"], side
+        )
         if captured and "neutral" not in captured:
             new_state["captured_pieces"][side].append(captured)
         return
 
     if action_type == "purchase":
-        board[action["to_pos"][0]][action["to_pos"][1]] = [cpu_player.build_purchased_piece(action["piece_type"])]
+        board[action["to_pos"][0]][action["to_pos"][1]] = [
+            cpu_player.build_purchased_piece(action["piece_type"])
+        ]
         return
 
     row, col = action["from_pos"]
@@ -155,14 +180,20 @@ def mutate_for_action(old_state: GameState, new_state: GameState, action: dict, 
         board[row][col] = others + [cpu_player.build_purchased_piece(piece_type)]
     elif action_type == "sacrifice":
         board[row][col] = cpu_player.remove_first_matching(
-            square, lambda piece: piece.get("type") == piece_type and piece.get("marked_for_death", False)
+            square,
+            lambda piece: piece.get("type") == piece_type
+            and piece.get("marked_for_death", False),
         )
     elif action_type == "bishop_capture":
         board[row][col] = cpu_player.remove_first_matching(
-            square, lambda piece: piece.get("type") == piece_type and piece.get("bishop_debuff", 0) == 3
+            square,
+            lambda piece: piece.get("type") == piece_type
+            and piece.get("bishop_debuff", 0) == 3,
         )
         new_state["captured_pieces"][side].append(piece_type)
-        new_state["bishop_special_captures"] = [{"position": [row, col], "type": piece_type}]
+        new_state["bishop_special_captures"] = [
+            {"position": [row, col], "type": piece_type}
+        ]
     elif action_type == "bishop_spare":
         _clear_first_full_bishop_debuff(square, piece_type)
 
@@ -179,7 +210,9 @@ def apply_action(game_state: GameState, action: dict, side: str) -> Optional[Gam
     mutate_for_action(old_state, new_state, action, side)
 
     try:
-        moved_pieces = utils.determine_pieces_that_have_moved(new_state["board_state"], old_state["board_state"])
+        moved_pieces = utils.determine_pieces_that_have_moved(
+            new_state["board_state"], old_state["board_state"]
+        )
     except Exception:
         return None
 
@@ -217,7 +250,9 @@ def resolve_forced_steps(game_state: GameState) -> GameState:
             break
         next_state = apply_action(game_state, forced, side)
         if next_state is None and forced["type"] == "bishop_capture":
-            next_state = apply_action(game_state, {**forced, "type": "bishop_spare"}, side)
+            next_state = apply_action(
+                game_state, {**forced, "type": "bishop_spare"}, side
+            )
         if next_state is None:
             break
         game_state = next_state
@@ -236,7 +271,10 @@ def play_action(game_state: GameState, action: dict, side: str) -> Optional[Game
 # Move generation and ordering
 # ---------------------------------------------------------------------------
 
-def _get_piece_type_at(game_state: GameState, position: list, side_or_kind: str) -> Optional[str]:
+
+def _get_piece_type_at(
+    game_state: GameState, position: list, side_or_kind: str
+) -> Optional[str]:
     for piece in game_state["board_state"][position[0]][position[1]] or []:
         if side_or_kind in piece.get("type", ""):
             return piece["type"]
@@ -261,7 +299,9 @@ def _order_key(game_state: GameState, action: dict, side: str) -> float:
     return -(10_000 + _get_victim_value(game_state, action, side) * 10 - attacker_value)
 
 
-def get_board_actions(game_state: GameState, side: str, captures_only: bool = False) -> list[dict]:
+def get_board_actions(
+    game_state: GameState, side: str, captures_only: bool = False
+) -> list[dict]:
     """Candidate board moves for `side`, ordered for search (legality is checked on apply)."""
     actions = cpu_player._get_raw_moves(game_state, side)
     if captures_only:
@@ -278,7 +318,9 @@ def get_purchase_actions(game_state: GameState, side: str) -> list[dict]:
 
     shortlisted = []
     for piece_type, purchases in by_piece.items():
-        purchases.sort(key=lambda p: -get_square_bonus(piece_type, p["to_pos"][0], p["to_pos"][1]))
+        purchases.sort(
+            key=lambda p: -get_square_bonus(piece_type, p["to_pos"][0], p["to_pos"][1])
+        )
         shortlisted.extend(purchases[:PURCHASE_SQUARES_PER_PIECE])
     return shortlisted
 
@@ -286,6 +328,7 @@ def get_purchase_actions(game_state: GameState, side: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Search
 # ---------------------------------------------------------------------------
+
 
 class _Searcher:
     def __init__(self, side: str, deadline: float):
@@ -307,7 +350,9 @@ class _Searcher:
             return score + ply
         return score
 
-    def search(self, game_state: GameState, depth: int, alpha: float, beta: float, ply: int) -> float:
+    def search(
+        self, game_state: GameState, depth: int, alpha: float, beta: float, ply: int
+    ) -> float:
         self._check_time()
         if _is_game_over(game_state):
             return self._static_score(game_state, ply)
@@ -338,7 +383,9 @@ class _Searcher:
             return self._no_moves_score(game_state, mover, ply)
         return best
 
-    def quiescence(self, game_state: GameState, alpha: float, beta: float, depth: int, ply: int) -> float:
+    def quiescence(
+        self, game_state: GameState, alpha: float, beta: float, depth: int, ply: int
+    ) -> float:
         """Extend the search through captures so a leaf is not judged mid-exchange."""
         self._check_time()
         stand_pat = self._static_score(game_state, ply)
@@ -387,7 +434,9 @@ def _is_reversal(action: dict, last_own_move: Optional[dict]) -> bool:
     )
 
 
-def _search_candidates(searcher: _Searcher, candidates: list[dict], depth: int, scores: list) -> None:
+def _search_candidates(
+    searcher: _Searcher, candidates: list[dict], depth: int, scores: list
+) -> None:
     """Search each candidate to `depth`, appending its score to `scores` as it finishes.
 
     Raises SearchTimeout when the time runs out; `scores` then holds the finished ones.
@@ -395,13 +444,17 @@ def _search_candidates(searcher: _Searcher, candidates: list[dict], depth: int, 
     alpha = -float("inf")
     for candidate in candidates:
         # Search with a slightly widened window so near-ties keep exact scores.
-        score = searcher.search(candidate["child"], depth - 1, alpha - TIE_BREAK_MARGIN - 1, float("inf"), 1)
+        score = searcher.search(
+            candidate["child"], depth - 1, alpha - TIE_BREAK_MARGIN - 1, float("inf"), 1
+        )
         score -= candidate["penalty"]
         scores.append(score)
         alpha = max(alpha, score)
 
 
-def _keep_partial_scores(candidates: list[dict], scores: list, depth: int, completed_depth: float) -> float:
+def _keep_partial_scores(
+    candidates: list[dict], scores: list, depth: int, completed_depth: float
+) -> float:
     """Record the scores of a depth cut short by the timeout and return the completed depth.
 
     The first move searched is the previous best, so any finished move that
@@ -412,23 +465,37 @@ def _keep_partial_scores(candidates: list[dict], scores: list, depth: int, compl
         return completed_depth
     for candidate, score in zip(candidates, scores):
         candidate["score"] = score
-    for candidate in candidates[len(scores):]:
+    for candidate in candidates[len(scores) :]:
         candidate["score"] = -float("inf")
     return depth - 0.5
 
 
-def _search_root(game_state: GameState, side: str, searcher: _Searcher, max_depth: int,
-                 last_own_move: Optional[dict]) -> tuple[list[dict], float]:
+def _search_root(
+    game_state: GameState,
+    side: str,
+    searcher: _Searcher,
+    max_depth: int,
+    last_own_move: Optional[dict],
+) -> tuple[list[dict], float]:
     """Score every legal root action by iterative deepening until the time runs out."""
     candidates = []
-    for action in get_board_actions(game_state, side) + get_purchase_actions(game_state, side):
+    for action in get_board_actions(game_state, side) + get_purchase_actions(
+        game_state, side
+    ):
         child = play_action(game_state, action, side)
         if child is None:
             continue
         penalty = REVERSAL_PENALTY if _is_reversal(action, last_own_move) else 0
         static_score = evaluate(child, side) - penalty
-        candidates.append({"action": action, "child": child, "penalty": penalty,
-                           "static_score": static_score, "score": static_score})
+        candidates.append(
+            {
+                "action": action,
+                "child": child,
+                "penalty": penalty,
+                "static_score": static_score,
+                "score": static_score,
+            }
+        )
 
     if not candidates:
         return [], 0
@@ -440,7 +507,9 @@ def _search_root(game_state: GameState, side: str, searcher: _Searcher, max_dept
         try:
             _search_candidates(searcher, candidates, depth, scores)
         except SearchTimeout:
-            completed_depth = _keep_partial_scores(candidates, scores, depth, completed_depth)
+            completed_depth = _keep_partial_scores(
+                candidates, scores, depth, completed_depth
+            )
             break
         for candidate, score in zip(candidates, scores):
             candidate["score"] = score
@@ -461,7 +530,9 @@ def _pick_best(candidates: list[dict]) -> dict:
     best_score = max(candidate["score"] for candidate in candidates)
     near_best = [c for c in candidates if c["score"] >= best_score - TIE_BREAK_MARGIN]
     best_static = max(candidate["static_score"] for candidate in near_best)
-    return random.choice([c for c in near_best if c["static_score"] >= best_static - STATIC_TIE_MARGIN])
+    return random.choice(
+        [c for c in near_best if c["static_score"] >= best_static - STATIC_TIE_MARGIN]
+    )
 
 
 def choose_action(
@@ -480,11 +551,15 @@ def choose_action(
     searcher = _Searcher(side, started + time_limit)
     _search_stats.pipeline_crashes = 0
     with suppress_logging():
-        candidates, completed_depth = _search_root(game_state, side, searcher, max_depth, last_own_move)
+        candidates, completed_depth = _search_root(
+            game_state, side, searcher, max_depth, last_own_move
+        )
 
     crashes = get_swallowed_crash_count()
     if crashes:
-        logger.warning(f"CPU search: the update pipeline crashed on {crashes} simulated moves; they were treated as illegal")
+        logger.warning(
+            f"CPU search: the update pipeline crashed on {crashes} simulated moves; they were treated as illegal"
+        )
 
     if not candidates:
         return None

@@ -30,19 +30,31 @@ def setup_custom_board(game, pieces, turn_count=0, extra=None):
 
 CL = {
     "castle_log": {
-        "white": {"has_king_moved": True, "has_left_rook_moved": True, "has_right_rook_moved": True},
-        "black": {"has_king_moved": True, "has_left_rook_moved": True, "has_right_rook_moved": True},
+        "white": {
+            "has_king_moved": True,
+            "has_left_rook_moved": True,
+            "has_right_rook_moved": True,
+        },
+        "black": {
+            "has_king_moved": True,
+            "has_left_rook_moved": True,
+            "has_right_rook_moved": True,
+        },
     }
 }
 
 
 def test_king_selected_with_adjacent_enemy_rook(game):
     """Enemy rook on same file → some king moves are unsafe."""
-    game = setup_custom_board(game, [
-        (7, 4, {"type": "white_king"}),       # e1
-        (0, 4, {"type": "black_king"}),
-        (3, 4, {"type": "black_rook"}),        # e5 — attacks e-file
-    ], extra=CL)
+    game = setup_custom_board(
+        game,
+        [
+            (7, 4, {"type": "white_king"}),  # e1
+            (0, 4, {"type": "black_king"}),
+            (3, 4, {"type": "black_rook"}),  # e5 — attacks e-file
+        ],
+        extra=CL,
+    )
 
     game = select_white_piece(game, 7, 4)
 
@@ -55,10 +67,14 @@ def test_king_selected_with_adjacent_enemy_rook(game):
 
 def test_king_selected_with_no_threats(game):
     """King in open area with no nearby enemies → no unsafe moves."""
-    game = setup_custom_board(game, [
-        (4, 4, {"type": "white_king"}),        # e4 — center, open
-        (0, 0, {"type": "black_king"}),        # far away corner
-    ], extra=CL)
+    game = setup_custom_board(
+        game,
+        [
+            (4, 4, {"type": "white_king"}),  # e4 — center, open
+            (0, 0, {"type": "black_king"}),  # far away corner
+        ],
+        extra=CL,
+    )
 
     game = select_white_piece(game, 4, 4)
 
@@ -68,11 +84,15 @@ def test_king_selected_with_no_threats(game):
 
 def test_non_king_piece_selected(game):
     """Selecting a non-king piece → unsafe_king_moves should be empty."""
-    game = setup_custom_board(game, [
-        (7, 4, {"type": "white_king"}),
-        (6, 0, {"type": "white_pawn", "pawn_buff": 0}),
-        (0, 4, {"type": "black_king"}),
-    ], extra=CL)
+    game = setup_custom_board(
+        game,
+        [
+            (7, 4, {"type": "white_king"}),
+            (6, 0, {"type": "white_pawn", "pawn_buff": 0}),
+            (0, 4, {"type": "black_king"}),
+        ],
+        extra=CL,
+    )
 
     game = select_white_piece(game, 6, 0)  # select the pawn
 
@@ -81,11 +101,15 @@ def test_non_king_piece_selected(game):
 
 def test_unsafe_cleared_after_move(game):
     """After king moves, unsafe_king_moves should be cleared."""
-    game = setup_custom_board(game, [
-        (7, 4, {"type": "white_king"}),
-        (0, 4, {"type": "black_king"}),
-        (3, 4, {"type": "black_rook"}),
-    ], extra=CL)
+    game = setup_custom_board(
+        game,
+        [
+            (7, 4, {"type": "white_king"}),
+            (0, 4, {"type": "black_king"}),
+            (3, 4, {"type": "black_rook"}),
+        ],
+        extra=CL,
+    )
 
     game = select_white_piece(game, 7, 4)
     assert len(game["unsafe_king_moves"]) > 0  # has unsafe moves
@@ -101,11 +125,15 @@ def test_unsafe_cleared_after_move(game):
 
 def test_king_in_check_shows_unsafe(game):
     """King in check → unsafe_king_moves shows attacked escape squares."""
-    game = setup_custom_board(game, [
-        (7, 4, {"type": "white_king"}),         # e1
-        (0, 4, {"type": "black_king"}),
-        (7, 0, {"type": "black_rook"}),          # a1 — checks king along rank 1
-    ], extra=CL)
+    game = setup_custom_board(
+        game,
+        [
+            (7, 4, {"type": "white_king"}),  # e1
+            (0, 4, {"type": "black_king"}),
+            (7, 0, {"type": "black_rook"}),  # a1 — checks king along rank 1
+        ],
+        extra=CL,
+    )
 
     # King is in check from rook on a1 (same rank)
     game = select_white_piece(game, 7, 4)
@@ -119,12 +147,20 @@ def test_king_in_check_shows_unsafe(game):
 
 def test_multiple_threats(game):
     """King threatened by pieces on different lines → multiple unsafe squares."""
-    game = setup_custom_board(game, [
-        (4, 4, {"type": "white_king"}),         # e4
-        (0, 4, {"type": "black_king"}),
-        (2, 4, {"type": "black_rook"}),          # e6 — attacks e-file
-        (2, 2, {"type": "black_bishop", "energize_stacks": 0}),  # c6 — attacks diagonal
-    ], extra=CL)
+    game = setup_custom_board(
+        game,
+        [
+            (4, 4, {"type": "white_king"}),  # e4
+            (0, 4, {"type": "black_king"}),
+            (2, 4, {"type": "black_rook"}),  # e6 — attacks e-file
+            (
+                2,
+                2,
+                {"type": "black_bishop", "energize_stacks": 0},
+            ),  # c6 — attacks diagonal
+        ],
+        extra=CL,
+    )
 
     game = select_white_piece(game, 4, 4)
 

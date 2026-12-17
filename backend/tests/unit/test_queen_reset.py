@@ -35,7 +35,7 @@ def test_queen_reset_triggers_on_enemy_death_in_range_as_assist():
             "side": "white",
             "previous_position": [3, 7],
             "current_position": [3, 2],
-        }
+        },
     ]
 
     should_increment = reset_queen_turn_on_kill_or_assist(
@@ -79,7 +79,7 @@ def test_queen_reset_triggers_on_enemy_death_as_kill():
             "side": "white",
             "previous_position": [5, 4],
             "current_position": [3, 2],
-        }
+        },
     ]
 
     should_increment = reset_queen_turn_on_kill_or_assist(

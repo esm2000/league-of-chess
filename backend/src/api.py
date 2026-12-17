@@ -8,6 +8,7 @@ from pydantic import BaseModel, Extra
 from typing import Optional, Union
 
 from mocks.starting_game import starting_game
+
 # prevents circular import
 import src.moves as moves
 from src.database import mongo_client
@@ -23,7 +24,7 @@ from src.utils.game_update_pipeline import (
     update_game_metrics,
     handle_endgame_conditions,
     finalize_game_state,
-    unmark_all_pieces_marked_for_death
+    unmark_all_pieces_marked_for_death,
 )
 
 router = APIRouter(prefix="/api")
@@ -64,7 +65,9 @@ def create_game(request: Optional[CreateGameRequest] = None) -> dict:
     """Create a new game with the starting board state and persist to MongoDB."""
     cpu_difficulty = request.cpu_difficulty if request else DEFAULT_CPU_DIFFICULTY
     if cpu_difficulty not in CPU_DIFFICULTIES:
-        raise HTTPException(status_code=400, detail=utils.INVALID_CPU_DIFFICULTY_ERROR_MESSAGE)
+        raise HTTPException(
+            status_code=400, detail=utils.INVALID_CPU_DIFFICULTY_ERROR_MESSAGE
+        )
     game_state = copy.deepcopy(starting_game)
     game_state["cpu_difficulty"] = cpu_difficulty
     game_database = mongo_client["game_db"]
@@ -86,59 +89,90 @@ def retrieve_game_state(id: str, response: Response) -> dict:
 
 
 @router.put("/game/{id}", status_code=200)
-def update_game_state(id: str, state: GameStateRequest, response: Response, player: bool = True) -> dict:
+def update_game_state(
+    id: str, state: GameStateRequest, response: Response, player: bool = True
+) -> dict:
     """Validate and apply a full game state update (the main turn pipeline)."""
     # Prepare initial game state
-    old_game_state, new_game_state, moved_pieces = prepare_game_update(id, state, retrieve_game_state)
-    
+    old_game_state, new_game_state, moved_pieces = prepare_game_update(
+        id, state, retrieve_game_state
+    )
+
     # Early return if game has ended
     if new_game_state is None:
         return old_game_state
-    
+
     # Initialize validation state
     capture_positions = []
-    
+
     # Apply special piece effects and validate
-    is_valid_game_state = apply_special_piece_effects(old_game_state, new_game_state, moved_pieces)
-    
-    # Manage turn progression
-    is_valid_game_state, should_increment_turn_count = manage_turn_progression(
-        old_game_state, new_game_state, moved_pieces, is_valid_game_state, capture_positions
-    )
-    
-    # Validate moves and pieces
-    is_valid_game_state, gold_spent = validate_moves_and_pieces(
-        old_game_state, new_game_state, moved_pieces, capture_positions, is_valid_game_state
+    is_valid_game_state = apply_special_piece_effects(
+        old_game_state, new_game_state, moved_pieces
     )
 
-    # if game state is still valid while marked for death pieces are present that is indicative of 
+    # Manage turn progression
+    is_valid_game_state, should_increment_turn_count = manage_turn_progression(
+        old_game_state,
+        new_game_state,
+        moved_pieces,
+        is_valid_game_state,
+        capture_positions,
+    )
+
+    # Validate moves and pieces
+    is_valid_game_state, gold_spent = validate_moves_and_pieces(
+        old_game_state,
+        new_game_state,
+        moved_pieces,
+        capture_positions,
+        is_valid_game_state,
+    )
+
+    # if game state is still valid while marked for death pieces are present that is indicative of
     # one piece being chosen for sacrifice (validate_moves_and_pieces), so unmark all pieces
     if is_valid_game_state:
         unmark_all_pieces_marked_for_death(new_game_state)
-    
+
     # Handle pawn exchanges
-    is_pawn_exchange_required_this_turn, is_pawn_exchange_possibly_being_carried_out = handle_pawn_exchanges(
-        old_game_state, new_game_state, moved_pieces, is_valid_game_state
+    is_pawn_exchange_required_this_turn, is_pawn_exchange_possibly_being_carried_out = (
+        handle_pawn_exchanges(
+            old_game_state, new_game_state, moved_pieces, is_valid_game_state
+        )
     )
-    
+
     # Handle captures and combat
     is_valid_game_state = handle_captures_and_combat(
-        old_game_state, new_game_state, moved_pieces, is_valid_game_state, 
-        capture_positions, is_pawn_exchange_possibly_being_carried_out
+        old_game_state,
+        new_game_state,
+        moved_pieces,
+        is_valid_game_state,
+        capture_positions,
+        is_pawn_exchange_possibly_being_carried_out,
     )
-    
+
     # Update game metrics
     update_game_metrics(old_game_state, new_game_state, moved_pieces, gold_spent)
-    
+
     # Handle endgame conditions
     is_valid_game_state = handle_endgame_conditions(
-        old_game_state, new_game_state, moved_pieces, is_valid_game_state, should_increment_turn_count
+        old_game_state,
+        new_game_state,
+        moved_pieces,
+        is_valid_game_state,
+        should_increment_turn_count,
     )
 
     # Finalize game state
-    finalize_game_state(old_game_state, new_game_state, moved_pieces, player, 
-                       is_pawn_exchange_required_this_turn, mongo_client, id)
-    
+    finalize_game_state(
+        old_game_state,
+        new_game_state,
+        moved_pieces,
+        player,
+        is_pawn_exchange_required_this_turn,
+        mongo_client,
+        id,
+    )
+
     return retrieve_game_state(id, response)
 
 
@@ -146,6 +180,7 @@ def update_game_state(id: str, state: GameStateRequest, response: Response, play
 def get_game_replay(id: str, response: Response) -> list:
     """Return the last 2 completed turns of state snapshots for replay."""
     from src.utils.game_state import get_replay_states
+
     game_database = mongo_client["game_db"]
     game_state = game_database["games"].find_one({"_id": ObjectId(id)})
     if not game_state:
@@ -177,7 +212,9 @@ def create_bug_report(report: BugReportRequest) -> dict:
     return bug_report
 
 
-def update_game_state_no_restrictions(id: str, state: GameStateRequest, response: Response) -> dict:
+def update_game_state_no_restrictions(
+    id: str, state: GameStateRequest, response: Response
+) -> dict:
     """Overwrite a game state without validation (testing only, not exposed via API)."""
     new_game_state = dict(state)
     new_game_state["last_updated"] = datetime.datetime.now()

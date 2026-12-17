@@ -72,7 +72,9 @@ def test_gold_counts():
 def test_piece_doomed_in_monster_zone_is_penalised():
     """A knight that cannot leave the dragon's zone before its kill mark fires is nearly lost."""
     game = _with_pawns(_make_game(turn_count=12))
-    game["board_state"][4][7] = [{"type": "neutral_dragon", "health": 5, "turn_spawned": 10}]
+    game["board_state"][4][7] = [
+        {"type": "neutral_dragon", "health": 5, "turn_spawned": 10}
+    ]
     game["board_state"][3][6] = [{"type": "black_knight", "neutral_kill_mark": 13}]
     doomed = evaluate(game, "black")
 
@@ -105,11 +107,17 @@ def test_monster_buffs_raise_owner_score():
     assert evaluate(more_dragon, "black") > evaluate(with_dragon, "black")
 
     with_herald = copy.deepcopy(game)
-    with_herald["neutral_buff_log"]["black"]["board_herald"] = {"active": True, "turn": 12}
+    with_herald["neutral_buff_log"]["black"]["board_herald"] = {
+        "active": True,
+        "turn": 12,
+    }
     assert evaluate(with_herald, "black") > baseline
 
     with_baron = copy.deepcopy(game)
-    with_baron["neutral_buff_log"]["white"]["baron_nashor"] = {"active": True, "turn": 36}
+    with_baron["neutral_buff_log"]["white"]["baron_nashor"] = {
+        "active": True,
+        "turn": 36,
+    }
     assert evaluate(with_baron, "black") < baseline
 
 
@@ -118,7 +126,9 @@ def test_statuses_lower_piece_value():
     game["board_state"][2][3] = [{"type": "black_knight"}]
     healthy = evaluate(game, "black")
 
-    game["board_state"][2][3] = [{"type": "black_knight", "is_stunned": True, "turn_stunned_for": 1}]
+    game["board_state"][2][3] = [
+        {"type": "black_knight", "is_stunned": True, "turn_stunned_for": 1}
+    ]
     assert evaluate(game, "black") < healthy
 
     game["board_state"][2][3] = [{"type": "black_knight", "bishop_debuff": 3}]

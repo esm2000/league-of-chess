@@ -25,26 +25,26 @@ empty_game = {
     "castle_log": {
         "white": {
             "has_king_moved": False,
-            "has_left_rook_moved": False, 
-            "has_right_rook_moved": False
-        }, 
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
         "black": {
             "has_king_moved": False,
-            "has_left_rook_moved": False, 
-            "has_right_rook_moved": False
-        }
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
     },
     "neutral_buff_log": {
         "white": {
-            "dragon": {"stacks":0, "turn": 0},
+            "dragon": {"stacks": 0, "turn": 0},
             "board_herald": {"active": False, "turn": 0},
-            "baron_nashor": {"active": False, "turn": 0}
+            "baron_nashor": {"active": False, "turn": 0},
         },
         "black": {
-            "dragon": {"stacks":0, "turn": 0},
+            "dragon": {"stacks": 0, "turn": 0},
             "board_herald": {"active": False, "turn": 0},
-            "baron_nashor": {"active": False, "turn": 0}
-        }
+            "baron_nashor": {"active": False, "turn": 0},
+        },
     },
     "cpu_id": None,
     "last_checked_by_cpu": None,
@@ -58,6 +58,6 @@ empty_game = {
         [None] * 8,
         [None] * 8,
         [None] * 8,
-        [None] * 8
-    ]
+        [None] * 8,
+    ],
 }

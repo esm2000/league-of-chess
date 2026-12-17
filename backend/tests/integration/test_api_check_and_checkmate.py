@@ -5,10 +5,14 @@ import pytest
 import src.api as api
 from src.utils.game_state import clear_game
 from tests.test_utils import (
-    select_white_piece, select_black_piece, 
-    move_white_piece, move_black_piece, 
-    select_and_move_white_piece, select_and_move_black_piece,
-    move_piece, select_and_move_piece
+    select_white_piece,
+    select_black_piece,
+    move_white_piece,
+    move_black_piece,
+    select_and_move_white_piece,
+    select_and_move_black_piece,
+    move_piece,
+    select_and_move_piece,
 )
 
 
@@ -31,26 +35,37 @@ def test_check(game):
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if opposite_side == "white":
-            game = select_and_move_white_piece(game=game, from_row=5, from_col=2, to_row=7, to_col=2)
+            game = select_and_move_white_piece(
+                game=game, from_row=5, from_col=2, to_row=7, to_col=2
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=5, from_col=2, to_row=7, to_col=2)
-        
+            game = select_and_move_black_piece(
+                game=game, from_row=5, from_col=2, to_row=7, to_col=2
+            )
+
         assert game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [7, 0]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
 
         # must get out of check
         with pytest.raises(HTTPException):
-            game = move_piece(game=game, side=side, from_row=7, from_col=0, to_row=7, to_col=1)
-        
+            game = move_piece(
+                game=game, side=side, from_row=7, from_col=0, to_row=7, to_col=1
+            )
+
         if side == "white":
-            game = move_white_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+            game = move_white_piece(
+                game=game, from_row=7, from_col=0, to_row=6, to_col=0
+            )
         else:
-            game = move_black_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+            game = move_black_piece(
+                game=game, from_row=7, from_col=0, to_row=6, to_col=0
+            )
 
         assert not game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [None, None]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
+
 
 def test_check_protection_against_check(game):
     # test that check protection works against check
@@ -59,27 +74,32 @@ def test_check_protection_against_check(game):
         game = clear_game(game)
         game_on_next_turn = copy.deepcopy(game)
 
-        game_on_next_turn["board_state"][7][0] = [{"type": f"{side}_king", "check_protection": 1}]
+        game_on_next_turn["board_state"][7][0] = [
+            {"type": f"{side}_king", "check_protection": 1}
+        ]
         game_on_next_turn["board_state"][0][1] = [{"type": f"{side}_rook"}]
 
         game_on_next_turn["board_state"][5][2] = [{"type": f"{opposite_side}_rook"}]
         game_on_next_turn["board_state"][3][6] = [{"type": f"{opposite_side}_king"}]
 
-        game_on_next_turn["turn_count"] = 1 if side=="white" else 0
+        game_on_next_turn["turn_count"] = 1 if side == "white" else 0
 
         game_state = api.GameStateRequest(**game_on_next_turn)
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if opposite_side == "white":
-            game = move_white_piece(game=game, from_row=5, from_col=2, to_row=7, to_col=2)
+            game = move_white_piece(
+                game=game, from_row=5, from_col=2, to_row=7, to_col=2
+            )
         else:
-            game = move_black_piece(game=game, from_row=5, from_col=2, to_row=7, to_col=2)
+            game = move_black_piece(
+                game=game, from_row=5, from_col=2, to_row=7, to_col=2
+            )
 
         assert not game["check"][f"white"] and not game["check"][f"black"]
         assert game["position_in_play"] == [None, None]
         assert not game["white_defeat"] and not game["black_defeat"]
-        assert not game["board_state"][7][0][0].get("check_protection", 0) 
-
+        assert not game["board_state"][7][0][0].get("check_protection", 0)
 
 
 def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_block(game):
@@ -105,9 +125,13 @@ def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_block(g
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if opposite_side == "white":
-            game = select_and_move_white_piece(game=game, from_row=7, from_col=5, to_row=7, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=7, from_col=5, to_row=7, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=7, from_col=5, to_row=7, to_col=0)
+            game = select_and_move_black_piece(
+                game=game, from_row=7, from_col=5, to_row=7, to_col=0
+            )
 
         assert game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [0, 0]
@@ -116,18 +140,22 @@ def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_block(g
 
         # must get out of check
         with pytest.raises(HTTPException):
-            game = move_white_piece(game=game, from_row=0, from_col=0, to_row=1, to_col=0)
+            game = move_white_piece(
+                game=game, from_row=0, from_col=0, to_row=1, to_col=0
+            )
 
         if side == "white":
-            game = select_and_move_white_piece(game=game, from_row=1, from_col=2, to_row=1, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=1, from_col=2, to_row=1, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=1, from_col=2, to_row=1, to_col=0)
-
+            game = select_and_move_black_piece(
+                game=game, from_row=1, from_col=2, to_row=1, to_col=0
+            )
 
         assert not game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [None, None]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
-
 
 
 def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_capture(game):
@@ -143,7 +171,9 @@ def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_capture
 
         game_on_next_turn["board_state"][0][0] = [{"type": f"{side}_king"}]
         game_on_next_turn["board_state"][1][2] = [{"type": f"{side}_rook"}]
-        game_on_next_turn["board_state"][0][7] = [{"type": f"{side}_bishop", "energize_stacks": 0}]
+        game_on_next_turn["board_state"][0][7] = [
+            {"type": f"{side}_bishop", "energize_stacks": 0}
+        ]
 
         game_on_next_turn["board_state"][3][3] = [{"type": f"{opposite_side}_king"}]
         game_on_next_turn["board_state"][2][1] = [{"type": f"{opposite_side}_rook"}]
@@ -155,9 +185,13 @@ def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_capture
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if opposite_side == "white":
-            game = select_and_move_white_piece(game=game, from_row=7, from_col=5, to_row=7, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=7, from_col=5, to_row=7, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=7, from_col=5, to_row=7, to_col=0)
+            game = select_and_move_black_piece(
+                game=game, from_row=7, from_col=5, to_row=7, to_col=0
+            )
 
         assert game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [0, 0]
@@ -169,14 +203,20 @@ def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_capture
             game_on_next_turn = copy.deepcopy(game)
             game_on_next_turn["position_in_play"] = [0, 0]
             game_state = api.GameStateRequest(**game_on_next_turn)
-            game = api.update_game_state(game["id"], game_state, Response(), player=side=="white")
+            game = api.update_game_state(
+                game["id"], game_state, Response(), player=side == "white"
+            )
 
             game_on_next_turn = copy.deepcopy(game)
-            game_on_next_turn["board_state"][1][0] = game_on_next_turn["board_state"][0][0]
+            game_on_next_turn["board_state"][1][0] = game_on_next_turn["board_state"][
+                0
+            ][0]
             game_on_next_turn["board_state"][0][0] = None
             game_state = api.GameStateRequest(**game_on_next_turn)
             game = api.update_game_state(game["id"], game_state, Response())
-            game = select_and_move_piece(game=game, side=side, from_row=0, from_col=0, to_row=1, to_col=0)
+            game = select_and_move_piece(
+                game=game, side=side, from_row=0, from_col=0, to_row=1, to_col=0
+            )
 
         if side == "white":
             game = select_white_piece(game=game, row=0, col=7)
@@ -191,13 +231,14 @@ def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_capture
         game_on_next_turn["captured_pieces"][side].append(f"{opposite_side}_queen")
 
         game_state = api.GameStateRequest(**game_on_next_turn)
-        game = api.update_game_state(game["id"], game_state, Response(), player=side=="white")
+        game = api.update_game_state(
+            game["id"], game_state, Response(), player=side == "white"
+        )
 
         assert not game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [None, None]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
         assert game["captured_pieces"][side] == [f"{opposite_side}_queen"]
-
 
 
 def test_check_and_needs_a_king_piece_to_get_out_of_check_through_capture(game):
@@ -220,9 +261,13 @@ def test_check_and_needs_a_king_piece_to_get_out_of_check_through_capture(game):
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if opposite_side == "white":
-            game = select_and_move_white_piece(game=game, from_row=2, from_col=0, to_row=1, to_col=1)
+            game = select_and_move_white_piece(
+                game=game, from_row=2, from_col=0, to_row=1, to_col=1
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=2, from_col=0, to_row=1, to_col=1)
+            game = select_and_move_black_piece(
+                game=game, from_row=2, from_col=0, to_row=1, to_col=1
+            )
 
         assert game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [0, 0]
@@ -240,13 +285,14 @@ def test_check_and_needs_a_king_piece_to_get_out_of_check_through_capture(game):
         game_on_next_turn["captured_pieces"][side].append(f"{opposite_side}_bishop")
 
         game_state = api.GameStateRequest(**game_on_next_turn)
-        game = api.update_game_state(game["id"], game_state, Response(), player=side=="white")
+        game = api.update_game_state(
+            game["id"], game_state, Response(), player=side == "white"
+        )
 
         assert not game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game["position_in_play"] == [None, None]
         assert game["possible_moves"] == []
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
-
 
 
 def test_checkmate(game):
@@ -269,9 +315,13 @@ def test_checkmate(game):
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if opposite_side == "white":
-            game = select_and_move_white_piece(game=game, from_row=2, from_col=2, to_row=2, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=2, from_col=2, to_row=2, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=2, from_col=2, to_row=2, to_col=0)
+            game = select_and_move_black_piece(
+                game=game, from_row=2, from_col=2, to_row=2, to_col=0
+            )
 
         assert game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
@@ -280,13 +330,16 @@ def test_checkmate(game):
         board_of_last_turn = game["board_state"]
 
         if side == "white":
-            game = select_and_move_white_piece(game=game, from_row=0, from_col=0, to_row=1, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=0, from_col=0, to_row=1, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=0, from_col=0, to_row=1, to_col=0)
+            game = select_and_move_black_piece(
+                game=game, from_row=0, from_col=0, to_row=1, to_col=0
+            )
 
         assert last_turn == game["turn_count"]
         assert board_of_last_turn == game["board_state"]
-
 
 
 def test_check_protection_against_checkmate(game):
@@ -297,7 +350,9 @@ def test_check_protection_against_checkmate(game):
         game = clear_game(game)
         game_on_next_turn = copy.deepcopy(game)
 
-        game_on_next_turn["board_state"][0][0] = [{"type": f"{side}_king", "check_protection": 1}]
+        game_on_next_turn["board_state"][0][0] = [
+            {"type": f"{side}_king", "check_protection": 1}
+        ]
 
         game_on_next_turn["board_state"][2][7] = [{"type": f"{opposite_side}_king"}]
         game_on_next_turn["board_state"][2][2] = [{"type": f"{opposite_side}_rook"}]
@@ -308,13 +363,16 @@ def test_check_protection_against_checkmate(game):
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if opposite_side == "white":
-            game = select_and_move_white_piece(game=game, from_row=2, from_col=2, to_row=2, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=2, from_col=2, to_row=2, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=2, from_col=2, to_row=2, to_col=0)
+            game = select_and_move_black_piece(
+                game=game, from_row=2, from_col=2, to_row=2, to_col=0
+            )
 
         assert not game["check"][f"{side}"] and not game["check"][f"{opposite_side}"]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
-
 
 
 def test_king_cant_put_itself_in_check(game):
@@ -334,11 +392,13 @@ def test_king_cant_put_itself_in_check(game):
 
         game_state = api.GameStateRequest(**game_on_next_turn)
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
-        
+
         game_on_next_turn = copy.deepcopy(game)
         game_on_next_turn["position_in_play"] = [0, 0]
         game_state = api.GameStateRequest(**game_on_next_turn)
-        game = api.update_game_state(game["id"], game_state, Response(), player=side=="white")
+        game = api.update_game_state(
+            game["id"], game_state, Response(), player=side == "white"
+        )
 
         if side == "white":
             game = select_white_piece(game=game, row=0, col=0)
@@ -346,8 +406,9 @@ def test_king_cant_put_itself_in_check(game):
             game = select_black_piece(game=game, row=0, col=0)
 
         with pytest.raises(HTTPException):
-            game = move_piece(game=game, side=side, from_row=0, from_col=0, to_row=0, to_col=1)
-
+            game = move_piece(
+                game=game, side=side, from_row=0, from_col=0, to_row=0, to_col=1
+            )
 
 
 def test_king_cant_get_close_to_king(game):
@@ -372,9 +433,11 @@ def test_king_cant_get_close_to_king(game):
             game = select_white_piece(game=game, row=3, col=2)
         else:
             game = select_black_piece(game=game, row=3, col=2)
-        
+
         with pytest.raises(HTTPException):
-            game = move_piece(game=game, side=side, from_row=3, from_col=2, to_row=3, to_col=3)
+            game = move_piece(
+                game=game, side=side, from_row=3, from_col=2, to_row=3, to_col=3
+            )
 
 
 def test_king_in_check_from_pawn_with_board_herald_buff(game):
@@ -388,7 +451,9 @@ def test_king_in_check_from_pawn_with_board_herald_buff(game):
             game_on_next_turn["board_state"][1][7] = [{"type": f"{opposite_side}_pawn"}]
 
             game_on_next_turn["board_state"][4][0] = [{"type": f"{side}_pawn"}]
-            game_on_next_turn["board_state"][7][0] = [{"type": f"{side}_rook", "board_herald_buff": True}]
+            game_on_next_turn["board_state"][7][0] = [
+                {"type": f"{side}_rook", "board_herald_buff": True}
+            ]
             game_on_next_turn["board_state"][7][7] = [{"type": f"{side}_king"}]
 
         else:
@@ -396,22 +461,28 @@ def test_king_in_check_from_pawn_with_board_herald_buff(game):
             game_on_next_turn["board_state"][6][7] = [{"type": f"{opposite_side}_pawn"}]
 
             game_on_next_turn["board_state"][3][0] = [{"type": f"{side}_pawn"}]
-            game_on_next_turn["board_state"][0][0] = [{"type": f"{side}_rook", "board_herald_buff": True}]
+            game_on_next_turn["board_state"][0][0] = [
+                {"type": f"{side}_rook", "board_herald_buff": True}
+            ]
             game_on_next_turn["board_state"][0][7] = [{"type": f"{side}_king"}]
 
         game_on_next_turn["turn_count"] = 0 if side == "white" else 1
         game_on_next_turn["neutral_buff_log"][side]["board_herald"] = {
             "active": True,
-            "turn": game_on_next_turn["turn_count"]
+            "turn": game_on_next_turn["turn_count"],
         }
-        
+
         game_state = api.GameStateRequest(**game_on_next_turn)
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if side == "white":
-            game = select_and_move_white_piece(game=game, from_row=7, from_col=0, to_row=5, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=7, from_col=0, to_row=5, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=0, from_col=0, to_row=2, to_col=0)
+            game = select_and_move_black_piece(
+                game=game, from_row=0, from_col=0, to_row=2, to_col=0
+            )
 
         assert game["check"][opposite_side] and not game["check"][side]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
@@ -427,7 +498,9 @@ def test_king_in_check_from_pawn_with_baron_nashor_buff(game):
             game_on_next_turn["board_state"][3][0] = [{"type": f"{opposite_side}_king"}]
             game_on_next_turn["board_state"][1][7] = [{"type": f"{opposite_side}_pawn"}]
 
-            game_on_next_turn["board_state"][4][0] = [{"type": f"{side}_pawn", "baron_nashor_buff": True}]
+            game_on_next_turn["board_state"][4][0] = [
+                {"type": f"{side}_pawn", "baron_nashor_buff": True}
+            ]
             game_on_next_turn["board_state"][7][0] = [{"type": f"{side}_rook"}]
             game_on_next_turn["board_state"][7][7] = [{"type": f"{side}_king"}]
 
@@ -435,33 +508,48 @@ def test_king_in_check_from_pawn_with_baron_nashor_buff(game):
             game_on_next_turn["board_state"][4][0] = [{"type": f"{opposite_side}_king"}]
             game_on_next_turn["board_state"][6][7] = [{"type": f"{opposite_side}_pawn"}]
 
-            game_on_next_turn["board_state"][3][0] = [{"type": f"{side}_pawn", "baron_nashor_buff": True}]
+            game_on_next_turn["board_state"][3][0] = [
+                {"type": f"{side}_pawn", "baron_nashor_buff": True}
+            ]
             game_on_next_turn["board_state"][0][0] = [{"type": f"{side}_rook"}]
             game_on_next_turn["board_state"][0][7] = [{"type": f"{side}_king"}]
 
         game_on_next_turn["turn_count"] = 0 if side == "white" else 1
-        game_on_next_turn["neutral_buff_log"][side]["baron_nashor"] = {"active": True, "turn": game_on_next_turn["turn_count"]}
-        
+        game_on_next_turn["neutral_buff_log"][side]["baron_nashor"] = {
+            "active": True,
+            "turn": game_on_next_turn["turn_count"],
+        }
+
         game_state = api.GameStateRequest(**game_on_next_turn)
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         if side == "white":
-            game = select_and_move_white_piece(game=game, from_row=7, from_col=0, to_row=5, to_col=0)
+            game = select_and_move_white_piece(
+                game=game, from_row=7, from_col=0, to_row=5, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game=game, from_row=0, from_col=0, to_row=2, to_col=0)
+            game = select_and_move_black_piece(
+                game=game, from_row=0, from_col=0, to_row=2, to_col=0
+            )
 
         assert game["check"][opposite_side] and not game["check"][side]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
 
 
-def test_that_a_player_can_surrender_a_piece_due_to_five_dragon_buff_stacks_while_in_check(game):
+def test_that_a_player_can_surrender_a_piece_due_to_five_dragon_buff_stacks_while_in_check(
+    game,
+):
     for side in ["white", "black"]:
         opposite_side = "white" if side == "black" else "black"
         game = clear_game(game)
         game_on_next_turn = copy.deepcopy(game)
 
-        game_on_next_turn["board_state"][4][7] = [{"type": f"{side}_rook", "dragon_buff": 5}]
-        game_on_next_turn["board_state"][0][0] = [{"type": f"{side}_king", "dragon_buff": 5}]
+        game_on_next_turn["board_state"][4][7] = [
+            {"type": f"{side}_rook", "dragon_buff": 5}
+        ]
+        game_on_next_turn["board_state"][0][0] = [
+            {"type": f"{side}_king", "dragon_buff": 5}
+        ]
 
         game_on_next_turn["board_state"][3][5] = [{"type": f"{opposite_side}_king"}]
         game_on_next_turn["board_state"][5][5] = [{"type": f"{opposite_side}_pawn"}]
@@ -470,7 +558,9 @@ def test_that_a_player_can_surrender_a_piece_due_to_five_dragon_buff_stacks_whil
         game_on_next_turn["turn_count"] = 44 if side == "white" else 45
 
         game_on_next_turn["neutral_buff_log"][side]["dragon"]["stacks"] = 5
-        game_on_next_turn["neutral_buff_log"][side]["dragon"]["turn"] = 43 if side == "white" else 44
+        game_on_next_turn["neutral_buff_log"][side]["dragon"]["turn"] = (
+            43 if side == "white" else 44
+        )
 
         game_state = api.GameStateRequest(**game_on_next_turn)
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
@@ -484,10 +574,14 @@ def test_that_a_player_can_surrender_a_piece_due_to_five_dragon_buff_stacks_whil
         assert not game["neutral_buff_log"][opposite_side]["baron_nashor"]["active"]
 
         if side == "white":
-            game = select_and_move_white_piece(game, from_row=4, from_col=7, to_row=4, to_col=5)
+            game = select_and_move_white_piece(
+                game, from_row=4, from_col=7, to_row=4, to_col=5
+            )
         else:
-            game = select_and_move_black_piece(game, from_row=4, from_col=7, to_row=4, to_col=5)
-        
+            game = select_and_move_black_piece(
+                game, from_row=4, from_col=7, to_row=4, to_col=5
+            )
+
         assert game["check"][opposite_side] and not game["check"][side]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
 
@@ -501,11 +595,13 @@ def test_that_a_player_can_surrender_a_piece_due_to_five_dragon_buff_stacks_whil
         game_on_next_turn["board_state"][4][4].pop()
         game_on_next_turn["captured_pieces"][side].append(f"{opposite_side}_pawn")
         game_state = api.GameStateRequest(**game_on_next_turn)
-        game = api.update_game_state(game["id"], game_state, Response(), side == "white")
+        game = api.update_game_state(
+            game["id"], game_state, Response(), side == "white"
+        )
 
         assert not game["board_state"][3][5][0].get("marked_for_death", False)
         assert not game["board_state"][5][5][0].get("marked_for_death", False)
-        
+
         assert not game["board_state"][4][4]
         assert game["check"][opposite_side] and not game["check"][side]
         assert not game[f"{side}_defeat"] and not game[f"{opposite_side}_defeat"]
@@ -516,10 +612,13 @@ def test_that_a_player_can_surrender_a_piece_due_to_five_dragon_buff_stacks_whil
         assert game["board_state"][0][0][0].get("dragon_buff", 0) == 5
 
         if opposite_side == "white":
-            game = select_and_move_white_piece(game, from_row=3, from_col=5, to_row=3, to_col=4)
+            game = select_and_move_white_piece(
+                game, from_row=3, from_col=5, to_row=3, to_col=4
+            )
         else:
-            game = select_and_move_black_piece(game, from_row=3, from_col=5, to_row=3, to_col=4)
-
+            game = select_and_move_black_piece(
+                game, from_row=3, from_col=5, to_row=3, to_col=4
+            )
 
         assert not game["board_state"][3][4][0].get("marked_for_death", False)
         assert not game["board_state"][5][5][0].get("marked_for_death", False)
@@ -568,9 +667,15 @@ def test_checkmate_not_declared_when_marked_for_death_surrender_opens_escape(gam
         game_on_next_turn = copy.deepcopy(game)
 
         # attacker pieces
-        game_on_next_turn["board_state"][2][2] = [{"type": f"{side}_bishop", "dragon_buff": 5}]
-        game_on_next_turn["board_state"][1][7] = [{"type": f"{side}_rook", "dragon_buff": 5}]
-        game_on_next_turn["board_state"][7][0] = [{"type": f"{side}_king", "dragon_buff": 5}]
+        game_on_next_turn["board_state"][2][2] = [
+            {"type": f"{side}_bishop", "dragon_buff": 5}
+        ]
+        game_on_next_turn["board_state"][1][7] = [
+            {"type": f"{side}_rook", "dragon_buff": 5}
+        ]
+        game_on_next_turn["board_state"][7][0] = [
+            {"type": f"{side}_king", "dragon_buff": 5}
+        ]
 
         # defender pieces
         game_on_next_turn["board_state"][0][0] = [{"type": f"{opposite_side}_king"}]
@@ -579,16 +684,22 @@ def test_checkmate_not_declared_when_marked_for_death_surrender_opens_escape(gam
         game_on_next_turn["turn_count"] = 44 if side == "white" else 45
 
         game_on_next_turn["neutral_buff_log"][side]["dragon"]["stacks"] = 5
-        game_on_next_turn["neutral_buff_log"][side]["dragon"]["turn"] = 43 if side == "white" else 44
+        game_on_next_turn["neutral_buff_log"][side]["dragon"]["turn"] = (
+            43 if side == "white" else 44
+        )
 
         game_state = api.GameStateRequest(**game_on_next_turn)
         game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
         # attacker moves bishop from [2][2] to [1][1], putting defender king in check
         if side == "white":
-            game = select_and_move_white_piece(game, from_row=2, from_col=2, to_row=1, to_col=1)
+            game = select_and_move_white_piece(
+                game, from_row=2, from_col=2, to_row=1, to_col=1
+            )
         else:
-            game = select_and_move_black_piece(game, from_row=2, from_col=2, to_row=1, to_col=1)
+            game = select_and_move_black_piece(
+                game, from_row=2, from_col=2, to_row=1, to_col=1
+            )
 
         # defender is in check but NOT checkmated — surrender can open escape
         assert game["check"][opposite_side]
@@ -606,7 +717,9 @@ def test_checkmate_not_declared_when_marked_for_death_surrender_opens_escape(gam
         game_on_next_turn["board_state"][0][1].pop()
         game_on_next_turn["captured_pieces"][side].append(f"{opposite_side}_pawn")
         game_state = api.GameStateRequest(**game_on_next_turn)
-        game = api.update_game_state(game["id"], game_state, Response(), side == "white")
+        game = api.update_game_state(
+            game["id"], game_state, Response(), side == "white"
+        )
 
         # after surrender, still in check but king can now escape to [0][1]
         assert game["check"][opposite_side]
@@ -616,9 +729,13 @@ def test_checkmate_not_declared_when_marked_for_death_surrender_opens_escape(gam
 
         # defender moves king from [0][0] to [0][1] to escape check
         if opposite_side == "white":
-            game = select_and_move_white_piece(game, from_row=0, from_col=0, to_row=0, to_col=1)
+            game = select_and_move_white_piece(
+                game, from_row=0, from_col=0, to_row=0, to_col=1
+            )
         else:
-            game = select_and_move_black_piece(game, from_row=0, from_col=0, to_row=0, to_col=1)
+            game = select_and_move_black_piece(
+                game, from_row=0, from_col=0, to_row=0, to_col=1
+            )
 
         # king successfully escaped check
         assert not game["check"][opposite_side]
@@ -651,18 +768,26 @@ def test_capturing_opponent_piece_while_opponent_is_in_check(game):
 
         # Move rook to [1][2] to put defender in check
         if side == "white":
-            game = select_and_move_white_piece(game, from_row=3, from_col=2, to_row=1, to_col=2)
+            game = select_and_move_white_piece(
+                game, from_row=3, from_col=2, to_row=1, to_col=2
+            )
         else:
-            game = select_and_move_black_piece(game, from_row=3, from_col=2, to_row=1, to_col=2)
+            game = select_and_move_black_piece(
+                game, from_row=3, from_col=2, to_row=1, to_col=2
+            )
 
         assert game["check"][opposite_side]
         assert not game["check"][side]
 
         # Defender must escape check — move king out of the way
         if opposite_side == "white":
-            game = select_and_move_white_piece(game, from_row=1, from_col=0, to_row=0, to_col=0)
+            game = select_and_move_white_piece(
+                game, from_row=1, from_col=0, to_row=0, to_col=0
+            )
         else:
-            game = select_and_move_black_piece(game, from_row=1, from_col=0, to_row=0, to_col=0)
+            game = select_and_move_black_piece(
+                game, from_row=1, from_col=0, to_row=0, to_col=0
+            )
 
         assert not game["check"][opposite_side]
 
@@ -678,7 +803,9 @@ def test_capturing_opponent_piece_while_opponent_is_in_check(game):
         game_on_next_turn["captured_pieces"][side].append(f"{opposite_side}_knight")
 
         game_state = api.GameStateRequest(**game_on_next_turn)
-        game = api.update_game_state(game["id"], game_state, Response(), player=side == "white")
+        game = api.update_game_state(
+            game["id"], game_state, Response(), player=side == "white"
+        )
 
         # Move should succeed — attacker captured a piece, not the opponent moving
         assert f"{opposite_side}_knight" in game["captured_pieces"][side]

@@ -24,9 +24,7 @@ def test_move_history_accumulates(game):
 
     # Query move logs
     move_logs = list(
-        mongo_client["game_db"]["game_moves"]
-        .find({"game_id": game_id})
-        .sort("turn", 1)
+        mongo_client["game_db"]["game_moves"].find({"game_id": game_id}).sort("turn", 1)
     )
 
     # Should have 3 move log entries (one per move that moves a piece)
@@ -91,9 +89,7 @@ def test_capture_logged_in_captured_pieces(game):
     game = api.update_game_state(game["id"], game_state, Response())
 
     move_logs = list(
-        mongo_client["game_db"]["game_moves"]
-        .find({"game_id": game_id})
-        .sort("turn", 1)
+        mongo_client["game_db"]["game_moves"].find({"game_id": game_id}).sort("turn", 1)
     )
 
     # The capture move (last entry) should have the captured piece in captured_pieces

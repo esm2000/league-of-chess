@@ -48,7 +48,9 @@ def test_get_all_valid_moves_pawn_capture():
 
     valid_moves = get_all_valid_moves(game)
 
-    capture_moves = [m for m in valid_moves if m["type"] == "capture" and m["from_pos"] == [3, 3]]
+    capture_moves = [
+        m for m in valid_moves if m["type"] == "capture" and m["from_pos"] == [3, 3]
+    ]
     capture_destinations = [m["to_pos"] for m in capture_moves]
     assert [4, 2] in capture_destinations
 
@@ -69,7 +71,14 @@ def test_get_all_valid_moves_knight():
 def test_get_all_valid_moves_excludes_stunned_pieces():
     """Stunned pieces should not generate any moves."""
     game = _make_game(turn_count=1)
-    game["board_state"][3][3] = [{"type": "black_pawn", "pawn_buff": 0, "is_stunned": True, "turn_stunned_for": 1}]
+    game["board_state"][3][3] = [
+        {
+            "type": "black_pawn",
+            "pawn_buff": 0,
+            "is_stunned": True,
+            "turn_stunned_for": 1,
+        }
+    ]
     game["board_state"][0][4] = [{"type": "black_king"}]
     game["board_state"][7][4] = [{"type": "white_king"}]
 
@@ -141,7 +150,9 @@ def test_get_all_valid_moves_in_check_must_escape():
 def test_get_marked_for_death_moves():
     """Should find all black pieces marked for death."""
     game = _make_game(turn_count=1)
-    game["board_state"][3][3] = [{"type": "black_pawn", "pawn_buff": 0, "marked_for_death": True}]
+    game["board_state"][3][3] = [
+        {"type": "black_pawn", "pawn_buff": 0, "marked_for_death": True}
+    ]
     game["board_state"][4][4] = [{"type": "black_knight", "marked_for_death": True}]
     game["board_state"][0][4] = [{"type": "black_king"}]
 
@@ -162,8 +173,16 @@ def test_get_all_valid_moves_castle():
     game["board_state"][0][0] = [{"type": "black_rook"}]
     game["board_state"][7][4] = [{"type": "white_king"}]
     game["castle_log"] = {
-        "white": {"has_king_moved": False, "has_left_rook_moved": False, "has_right_rook_moved": False},
-        "black": {"has_king_moved": False, "has_left_rook_moved": False, "has_right_rook_moved": False},
+        "white": {
+            "has_king_moved": False,
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
+        "black": {
+            "has_king_moved": False,
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
     }
 
     valid_moves = get_all_valid_moves(game)
@@ -279,6 +298,7 @@ def test_is_pawn_promotion_needed_false_when_no_pawn():
 # Difficulty and side-parameterised generation
 # ---------------------------------------------------------------------------
 
+
 def test_easy_never_uses_algorithm(monkeypatch):
     monkeypatch.setattr(cpu_player.random, "random", lambda: 0.0)
     assert cpu_player._should_use_algorithm("easy") is False
@@ -320,7 +340,12 @@ def test_simulate_move_for_white_capture():
     game["board_state"][1][0] = [{"type": "black_pawn", "pawn_buff": 0}]
     snapshot = copy.deepcopy(game)
 
-    move = {"type": "capture", "from_pos": [4, 4], "to_pos": [3, 3], "capture_at": [3, 3]}
+    move = {
+        "type": "capture",
+        "from_pos": [4, 4],
+        "to_pos": [3, 3],
+        "capture_at": [3, 3],
+    }
     result = cpu_player.simulate_move(game, move, "white")
 
     assert game == snapshot
@@ -336,16 +361,24 @@ def test_purchase_moves_for_white_use_white_half():
     purchases = _get_purchase_moves(game, "white")
 
     assert purchases
-    assert all(p["piece_type"] == "white_pawn" and p["to_pos"][0] >= 4 for p in purchases)
+    assert all(
+        p["piece_type"] == "white_pawn" and p["to_pos"][0] >= 4 for p in purchases
+    )
 
 
 def test_get_bishop_debuff_targets():
     game = _make_game(turn_count=1)
     game["board_state"][5][5] = [{"type": "white_knight", "bishop_debuff": 3}]
-    game["board_state"][5][6] = [{"type": "white_pawn", "pawn_buff": 0, "bishop_debuff": 2}]
-    game["board_state"][2][2] = [{"type": "black_pawn", "pawn_buff": 0, "bishop_debuff": 3}]
+    game["board_state"][5][6] = [
+        {"type": "white_pawn", "pawn_buff": 0, "bishop_debuff": 2}
+    ]
+    game["board_state"][2][2] = [
+        {"type": "black_pawn", "pawn_buff": 0, "bishop_debuff": 3}
+    ]
 
-    assert cpu_player.get_bishop_debuff_targets(game) == [{"from_pos": [5, 5], "piece_type": "white_knight"}]
+    assert cpu_player.get_bishop_debuff_targets(game) == [
+        {"from_pos": [5, 5], "piece_type": "white_knight"}
+    ]
 
 
 def test_capture_on_occupied_square_beats_adjacent_bishop_capture():
@@ -357,7 +390,13 @@ def test_capture_on_occupied_square_beats_adjacent_bishop_capture():
     game["board_state"][3][5] = [{"type": "white_knight"}]
     game["board_state"][4][5] = [{"type": "white_bishop", "energize_stacks": 0}]
 
-    rook_captures = [m for m in _get_raw_moves(game) if m["from_pos"] == [3, 3] and m["to_pos"] == [3, 5]]
+    rook_captures = [
+        m
+        for m in _get_raw_moves(game)
+        if m["from_pos"] == [3, 3] and m["to_pos"] == [3, 5]
+    ]
 
-    assert rook_captures == [{"type": "capture", "from_pos": [3, 3], "to_pos": [3, 5], "capture_at": [3, 5]}]
+    assert rook_captures == [
+        {"type": "capture", "from_pos": [3, 3], "to_pos": [3, 5], "capture_at": [3, 5]}
+    ]
     assert _move_leaves_king_safe(game, rook_captures[0])

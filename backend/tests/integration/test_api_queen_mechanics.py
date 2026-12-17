@@ -5,14 +5,17 @@ import pytest
 import src.api as api
 from src.utils.game_state import clear_game
 from tests.test_utils import (
-    select_white_piece, select_black_piece, 
-    move_white_piece, move_black_piece, 
-    select_and_move_white_piece, select_and_move_black_piece
+    select_white_piece,
+    select_black_piece,
+    move_white_piece,
+    move_black_piece,
+    select_and_move_white_piece,
+    select_and_move_black_piece,
 )
 
 
 def test_queen_stun(game):
-    # make sure queen stuns when expected to 
+    # make sure queen stuns when expected to
     game = clear_game(game)
 
     game_on_next_turn = copy.deepcopy(game)
@@ -26,7 +29,9 @@ def test_queen_stun(game):
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state(game["id"], game_state, Response())
 
-    game = select_and_move_white_piece(game=game, from_row=4, from_col=7, to_row=4, to_col=3)
+    game = select_and_move_white_piece(
+        game=game, from_row=4, from_col=7, to_row=4, to_col=3
+    )
 
     assert game["board_state"][3][3][0]["type"] == "black_pawn"
     assert game["board_state"][3][3][0]["is_stunned"]
@@ -40,7 +45,9 @@ def test_queen_stun(game):
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
-    game = select_and_move_white_piece(game=game, from_row=4, from_col=7, to_row=4, to_col=6)
+    game = select_and_move_white_piece(
+        game=game, from_row=4, from_col=7, to_row=4, to_col=6
+    )
 
     assert game["board_state"][3][3][0]["type"] == "black_pawn"
     assert not game["board_state"][3][3][0].get("is_stunned", False)
@@ -64,7 +71,7 @@ def test_queen_stun(game):
     game_on_next_turn = copy.deepcopy(game)
     game_on_next_turn["board_state"][3][7] = None
     game_on_next_turn["board_state"][3][3] = [{"type": "white_queen"}]
-    game_on_next_turn[ "captured_pieces"] = {"white": ["black_pawn"], "black": []}
+    game_on_next_turn["captured_pieces"] = {"white": ["black_pawn"], "black": []}
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state(game["id"], game_state, Response())
 
@@ -75,11 +82,13 @@ def test_queen_stun(game):
     game_on_next_turn["previous_state"] = copy.deepcopy(game_on_next_turn)
     game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
-    game = select_and_move_white_piece(game=game, from_row=3, from_col=3, to_row=3, to_col=0)
+    game = select_and_move_white_piece(
+        game=game, from_row=3, from_col=3, to_row=3, to_col=0
+    )
 
     assert game["board_state"][2][0][0]["type"] == "black_pawn"
-    assert game["board_state"][2][0][0].get("is_stunned", False) 
-    
+    assert game["board_state"][2][0][0].get("is_stunned", False)
+
     # ensure that the player can't move when stunned
     game = clear_game(game)
 
@@ -90,7 +99,9 @@ def test_queen_stun(game):
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
-    game = select_and_move_black_piece(game=game, from_row=4, from_col=7, to_row=4, to_col=4)
+    game = select_and_move_black_piece(
+        game=game, from_row=4, from_col=7, to_row=4, to_col=4
+    )
 
     with pytest.raises(Exception):
         # should fail due to the stunned piece being the only piece on white's side, causing a turn skip
@@ -113,14 +124,20 @@ def test_stun_cleanse(game):
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
-    game = select_and_move_black_piece(game=game, from_row=4, from_col=7, to_row=4, to_col=4)
+    game = select_and_move_black_piece(
+        game=game, from_row=4, from_col=7, to_row=4, to_col=4
+    )
 
-    game = select_and_move_white_piece(game=game, from_row=3, from_col=2, to_row=2, to_col=2)
+    game = select_and_move_white_piece(
+        game=game, from_row=3, from_col=2, to_row=2, to_col=2
+    )
 
-    game = select_and_move_black_piece(game=game, from_row=4, from_col=4, to_row=4, to_col=5)
+    game = select_and_move_black_piece(
+        game=game, from_row=4, from_col=4, to_row=4, to_col=5
+    )
 
     assert game["board_state"][3][3][0]["type"] == "white_pawn"
-    assert not game["board_state"][3][3][0].get("is_stunned", False) 
+    assert not game["board_state"][3][3][0].get("is_stunned", False)
 
 
 def test_queen_kill_reset(game):
@@ -133,7 +150,7 @@ def test_queen_kill_reset(game):
     game_on_next_turn["board_state"][1][7] = [{"type": "black_pawn"}]
 
     game_on_next_turn["board_state"][3][3] = [{"type": "white_queen"}]
-    
+
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
@@ -143,7 +160,7 @@ def test_queen_kill_reset(game):
     game_on_next_turn["position_in_play"] = [3, 3]
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state(game["id"], game_state, Response(), player=True)
-    
+
     game_on_next_turn = copy.deepcopy(game)
     game_on_next_turn["board_state"][1][3] = game_on_next_turn["board_state"][3][3]
     game_on_next_turn["board_state"][3][3] = None
@@ -226,7 +243,7 @@ def test_queen_turn_reset_limitations(game):
     game_on_next_turn["position_in_play"] = [1, 2]
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state(game["id"], game_state, Response())
-    
+
     game_on_next_turn = copy.deepcopy(game)
     game_on_next_turn["board_state"][1][3] = game_on_next_turn["board_state"][1][2]
     game_on_next_turn["board_state"][1][2] = None
@@ -241,7 +258,7 @@ def test_queen_turn_reset_limitations(game):
 
     with pytest.raises(HTTPException):
         game = select_black_piece(game=game, row=1, col=3)
-    
+
     with pytest.raises(HTTPException):
         game = move_black_piece(game=game, from_row=1, from_col=3, to_row=1, to_col=4)
 
@@ -259,16 +276,19 @@ def test_queen_turn_reset_limitations(game):
     assert game["turn_count"] == 2
 
 
-
 def _assert_stunned_side_is_skipped_and_move_king(game, side):
     if side == "white":
         with pytest.raises(HTTPException):
             game = select_black_piece(game=game, row=1, col=1)
 
         with pytest.raises(HTTPException):
-            game = move_black_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
+            game = move_black_piece(
+                game=game, from_row=1, from_col=1, to_row=2, to_col=1
+            )
 
-        game = select_and_move_white_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+        game = select_and_move_white_piece(
+            game=game, from_row=7, from_col=0, to_row=6, to_col=0
+        )
 
         assert game["turn_count"] == 3
     else:
@@ -276,9 +296,13 @@ def _assert_stunned_side_is_skipped_and_move_king(game, side):
             game = select_white_piece(game=game, row=1, col=1)
 
         with pytest.raises(HTTPException):
-            game = move_white_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
+            game = move_white_piece(
+                game=game, from_row=1, from_col=1, to_row=2, to_col=1
+            )
 
-        game = select_and_move_black_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+        game = select_and_move_black_piece(
+            game=game, from_row=7, from_col=0, to_row=6, to_col=0
+        )
 
         assert game["turn_count"] == 4
 
@@ -289,7 +313,7 @@ def test_skip_one_turn_if_all_non_king_pieces_are_stunned(game):
     # test that when all non-king pieces are stunned that a turn is skipped (with turn check enabled)
     for side in ["white"]:
         opposite_side = "white" if side == "black" else "black"
-        
+
         game = clear_game(game)
         game_on_next_turn = copy.deepcopy(game)
 
@@ -310,21 +334,24 @@ def test_skip_one_turn_if_all_non_king_pieces_are_stunned(game):
 
         if side == "white":
             assert game["turn_count"] == 0
-            game = select_and_move_white_piece(game=game, from_row=6, from_col=7, to_row=1, to_col=2)
+            game = select_and_move_white_piece(
+                game=game, from_row=6, from_col=7, to_row=1, to_col=2
+            )
             assert game["turn_count"] == 2
         else:
             assert game["turn_count"] == 1
-            game = select_and_move_black_piece(game=game, from_row=6, from_col=7, to_row=1, to_col=2)
+            game = select_and_move_black_piece(
+                game=game, from_row=6, from_col=7, to_row=1, to_col=2
+            )
             assert game["turn_count"] == 3
-        
+
         assert not game["board_state"][0][0][0].get("is_stunned", False)
         assert game["board_state"][0][1][0].get("is_stunned", False)
         assert game["board_state"][1][1][0].get("is_stunned", False)
 
         assert not game["white_defeat"]
         assert not game["black_defeat"]
-        
-        
+
         game = _assert_stunned_side_is_skipped_and_move_king(game, side)
 
         assert not game["board_state"][0][0][0].get("is_stunned", False)
@@ -346,14 +373,24 @@ def test_queen_stun_does_not_affect_neutral_monsters(
     game = clear_game(game)
 
     game_on_next_turn = copy.deepcopy(game)
-    game_on_next_turn["board_state"][monster_pos[0]][monster_pos[1]] = [{"type": monster_type, "health": 5, "turn_spawned": 0}]
-    game_on_next_turn["board_state"][pawn_pos[0]][pawn_pos[1]] = [{"type": "black_pawn"}]
-    game_on_next_turn["board_state"][queen_start_pos[0]][queen_start_pos[1]] = [{"type": "white_queen"}]
+    game_on_next_turn["board_state"][monster_pos[0]][monster_pos[1]] = [
+        {"type": monster_type, "health": 5, "turn_spawned": 0}
+    ]
+    game_on_next_turn["board_state"][pawn_pos[0]][pawn_pos[1]] = [
+        {"type": "black_pawn"}
+    ]
+    game_on_next_turn["board_state"][queen_start_pos[0]][queen_start_pos[1]] = [
+        {"type": "white_queen"}
+    ]
     game_state = api.GameStateRequest(**game_on_next_turn)
     game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
     game = select_and_move_white_piece(
-        game=game, from_row=queen_start_pos[0], from_col=queen_start_pos[1], to_row=queen_end_pos[0], to_col=queen_end_pos[1]
+        game=game,
+        from_row=queen_start_pos[0],
+        from_col=queen_start_pos[1],
+        to_row=queen_end_pos[0],
+        to_col=queen_end_pos[1],
     )
 
     # Black pawn should be stunned
@@ -362,5 +399,9 @@ def test_queen_stun_does_not_affect_neutral_monsters(
     assert pawn.get("is_stunned", False)
 
     # Neutral monster should NOT be stunned
-    monster = next(p for p in game["board_state"][monster_pos[0]][monster_pos[1]] if p["type"] == monster_type)
+    monster = next(
+        p
+        for p in game["board_state"][monster_pos[0]][monster_pos[1]]
+        if p["type"] == monster_type
+    )
     assert not monster.get("is_stunned", False)
