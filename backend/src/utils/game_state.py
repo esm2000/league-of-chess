@@ -25,10 +25,16 @@ def clear_game(game: GameState) -> GameState:
     return game
 
 
-def increment_turn_count(old_game_state: GameState, new_game_state: GameState, moved_pieces: list[MovedPiece], number_of_turns: int) -> None:
+def increment_turn_count(
+    old_game_state: GameState,
+    new_game_state: GameState,
+    moved_pieces: list[MovedPiece],
+    number_of_turns: int,
+) -> None:
     """Increment turn_count if any pieces moved."""
     if len(moved_pieces) > 0:
         new_game_state["turn_count"] = old_game_state["turn_count"] + number_of_turns
+
 
 def reset_turn_count(old_game_state: GameState, new_game_state: GameState) -> None:
     """Restore turn_count to its previous value."""
@@ -43,7 +49,9 @@ def manage_game_state(old_game_state: GameState, new_game_state: GameState) -> N
     new_game_state["previous_state"] = old_game_state
 
 
-def perform_game_state_update(new_game_state: GameState, mongo_client: MongoClient, game_id: str) -> None:
+def perform_game_state_update(
+    new_game_state: GameState, mongo_client: MongoClient, game_id: str
+) -> None:
     """Persist game state to MongoDB with version increment for optimistic concurrency."""
     new_game_state["last_updated"] = datetime.datetime.now()
     expected_version = new_game_state.get("version", 0)
@@ -52,11 +60,15 @@ def perform_game_state_update(new_game_state: GameState, mongo_client: MongoClie
     game_database = mongo_client["game_db"]
     result = game_database["games"].replace_one(query, new_game_state)
     if result.modified_count == 0:
-        raise HTTPException(status_code=409, detail="Game state was modified concurrently")
+        raise HTTPException(
+            status_code=409, detail="Game state was modified concurrently"
+        )
     save_state_snapshot(new_game_state, mongo_client, game_id)
 
 
-def save_state_snapshot(game_state: GameState, mongo_client: MongoClient, game_id: str) -> None:
+def save_state_snapshot(
+    game_state: GameState, mongo_client: MongoClient, game_id: str
+) -> None:
     """Save a snapshot of the current game state to the history collection.
 
     Called after every successful persist so replay can reconstruct recent turns.
@@ -70,10 +82,9 @@ def save_state_snapshot(game_state: GameState, mongo_client: MongoClient, game_i
     game_database["game_state_history"].insert_one(snapshot)
 
     current_turn = game_state.get("turn_count", 0)
-    game_database["game_state_history"].delete_many({
-        "game_id": game_id,
-        "turn_count": {"$lt": current_turn - 10}
-    })
+    game_database["game_state_history"].delete_many(
+        {"game_id": game_id, "turn_count": {"$lt": current_turn - 10}}
+    )
 
 
 def get_replay_states(game_id: str, mongo_client: MongoClient) -> list[dict]:
@@ -101,11 +112,12 @@ def get_replay_states(game_id: str, mongo_client: MongoClient) -> list[dict]:
 
     for snap in snapshots[1:]:
         current_turn = snap.get("turn_count")
-        if current_turn != prev_turn:
+        is_transition = current_turn != prev_turn
+        if is_transition:
             transitions += 1
-            if transitions >= 2 and boundary_turn is None:
-                boundary_turn = current_turn
             prev_turn = current_turn
+        if is_transition and transitions >= 2 and boundary_turn is None:
+            boundary_turn = current_turn
 
         if boundary_turn is not None and current_turn != boundary_turn:
             break
@@ -127,27 +139,37 @@ def clean_possible_moves_and_possible_captures(new_game_state: GameState) -> Non
     new_game_state["unsafe_king_moves"] = []
 
 
-def prevent_client_side_updates_to_graveyard(old_game_state: GameState, new_game_state: GameState) -> None:
+def prevent_client_side_updates_to_graveyard(
+    old_game_state: GameState, new_game_state: GameState
+) -> None:
     """Overwrite client-submitted graveyard with the server's authoritative copy."""
     new_game_state["graveyard"] = list(old_game_state["graveyard"])
 
 
-def record_moved_pieces_this_turn(new_game_state: GameState, moved_pieces: list[MovedPiece]) -> None:
+def record_moved_pieces_this_turn(
+    new_game_state: GameState, moved_pieces: list[MovedPiece]
+) -> None:
     """Store board moves in latest_movement and spawns in latest_spawns.
 
     latest_movement only tracks actual board moves (not spawns/captures) for
     bishop energize tracking. Spawned pieces (purchases) are stored separately
     in latest_spawns so they never overwrite the bishop movement record.
     """
+
     def is_captured_or_spawned(moved_pieces_entry: MovedPiece) -> bool:
-        return moved_pieces_entry["previous_position"][0] is None \
-        or  moved_pieces_entry["current_position"][0] is None
-    filtered_moved_pieces = [entry for entry in moved_pieces if not is_captured_or_spawned(entry)]
+        return (
+            moved_pieces_entry["previous_position"][0] is None
+            or moved_pieces_entry["current_position"][0] is None
+        )
+
+    filtered_moved_pieces = [
+        entry for entry in moved_pieces if not is_captured_or_spawned(entry)
+    ]
 
     if filtered_moved_pieces:
         new_game_state["latest_movement"] = {
             "turn_count": new_game_state["turn_count"],
-            "record": filtered_moved_pieces
+            "record": filtered_moved_pieces,
         }
 
     # keep the previous latest_movement record if there are no new moved pieces
@@ -158,18 +180,23 @@ def record_moved_pieces_this_turn(new_game_state: GameState, moved_pieces: list[
     # interfering with bishop debuff resolution
     spawned_records = []
     for entry in moved_pieces:
-        if entry["previous_position"][0] is None and entry["current_position"][0] is not None:
-            spawned_records.append({
-                "piece": entry["piece"],
-                "side": entry["side"],
-                "previous_position": entry["previous_position"],
-                "current_position": entry["current_position"],
-            })
+        if (
+            entry["previous_position"][0] is None
+            and entry["current_position"][0] is not None
+        ):
+            spawned_records.append(
+                {
+                    "piece": entry["piece"],
+                    "side": entry["side"],
+                    "previous_position": entry["previous_position"],
+                    "current_position": entry["current_position"],
+                }
+            )
 
     if spawned_records:
         new_game_state["latest_spawns"] = {
             "turn_count": new_game_state["turn_count"],
-            "record": spawned_records
+            "record": spawned_records,
         }
     else:
         new_game_state["latest_spawns"] = {}

@@ -55,7 +55,9 @@ def test_cpu_capture_move(game):
 
     valid_moves = get_all_valid_moves(game)
 
-    capture_moves = [m for m in valid_moves if m["type"] == "capture" and m["from_pos"] == [3, 3]]
+    capture_moves = [
+        m for m in valid_moves if m["type"] == "capture" and m["from_pos"] == [3, 3]
+    ]
     assert len(capture_moves) > 0
 
     capture_move = capture_moves[0]
@@ -98,8 +100,16 @@ def test_cpu_castle_move(game):
     game_state["board_state"][7][4] = [{"type": "white_king"}]
     game_state["turn_count"] = 1
     game_state["castle_log"] = {
-        "white": {"has_king_moved": False, "has_left_rook_moved": False, "has_right_rook_moved": False},
-        "black": {"has_king_moved": False, "has_left_rook_moved": False, "has_right_rook_moved": False},
+        "white": {
+            "has_king_moved": False,
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
+        "black": {
+            "has_king_moved": False,
+            "has_left_rook_moved": False,
+            "has_right_rook_moved": False,
+        },
     }
 
     request = api.GameStateRequest(**game_state)
@@ -122,6 +132,7 @@ def test_cpu_castle_move(game):
 # ---------------------------------------------------------------------------
 # Difficulty
 # ---------------------------------------------------------------------------
+
 
 def _delete_game(game_id):
     game_database = mongo_client["game_db"]
@@ -146,7 +157,10 @@ def test_create_game_stores_requested_difficulty(difficulty):
     game = api.create_game(api.CreateGameRequest(cpu_difficulty=difficulty))
     try:
         assert game["cpu_difficulty"] == difficulty
-        assert api.retrieve_game_state(game["id"], Response())["cpu_difficulty"] == difficulty
+        assert (
+            api.retrieve_game_state(game["id"], Response())["cpu_difficulty"]
+            == difficulty
+        )
     finally:
         _delete_game(game["id"])
 
@@ -162,7 +176,9 @@ def test_client_cannot_change_difficulty_mid_game(hard_game):
     tampered["cpu_difficulty"] = "easy"
     tampered["position_in_play"] = [6, 4]
 
-    result = api.update_game_state(hard_game["id"], api.GameStateRequest(**tampered), Response())
+    result = api.update_game_state(
+        hard_game["id"], api.GameStateRequest(**tampered), Response()
+    )
 
     assert result["cpu_difficulty"] == "hard"
 
@@ -195,7 +211,9 @@ def test_hard_cpu_takes_hanging_queen(hard_game, monkeypatch):
     game_state["board_state"][4][1] = [{"type": "white_queen"}]
     game_state["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     game_state["turn_count"] = 1
-    api.update_game_state_no_restrictions(game["id"], api.GameStateRequest(**game_state), Response())
+    api.update_game_state_no_restrictions(
+        game["id"], api.GameStateRequest(**game_state), Response()
+    )
 
     process_game(game["id"], "test-instance")
 
@@ -215,14 +233,20 @@ def test_cpu_resolves_full_bishop_debuff_instead_of_stalling(difficulty, monkeyp
         game_state["cpu_difficulty"] = difficulty
         game_state["board_state"][0][4] = [{"type": "black_king"}]
         game_state["board_state"][7][4] = [{"type": "white_king"}]
-        game_state["board_state"][1][1] = [{"type": "black_bishop", "energize_stacks": 0}]
+        game_state["board_state"][1][1] = [
+            {"type": "black_bishop", "energize_stacks": 0}
+        ]
         game_state["board_state"][5][5] = [{"type": "white_knight", "bishop_debuff": 2}]
         game_state["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
         game_state["turn_count"] = 1
-        game = api.update_game_state_no_restrictions(game["id"], api.GameStateRequest(**game_state), Response())
+        game = api.update_game_state_no_restrictions(
+            game["id"], api.GameStateRequest(**game_state), Response()
+        )
 
         # Black bishop moves so the knight is on its diagonal, giving the third stack
-        after_move = apply_cpu_move(game["id"], game, {"type": "move", "from_pos": [1, 1], "to_pos": [2, 2]})
+        after_move = apply_cpu_move(
+            game["id"], game, {"type": "move", "from_pos": [1, 1], "to_pos": [2, 2]}
+        )
         assert after_move["board_state"][5][5][0]["bishop_debuff"] == 3
         assert after_move["turn_count"] == 1
 
@@ -235,6 +259,8 @@ def test_cpu_resolves_full_bishop_debuff_instead_of_stalling(difficulty, monkeyp
             assert knight_square is None
             assert "white_knight" in result["captured_pieces"]["black"]
         else:
-            assert knight_square is None or knight_square[0].get("bishop_debuff", 0) == 0
+            assert (
+                knight_square is None or knight_square[0].get("bishop_debuff", 0) == 0
+            )
     finally:
         _delete_game(game["id"])

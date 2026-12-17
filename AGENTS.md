@@ -4,7 +4,7 @@ Chess variant with MOBA-style mechanics (modified pieces, neutral monsters, buff
 
 ## Tech Stack
 
-- **Backend:** Python 3.12, FastAPI 0.89.1, MongoDB (PyMongo 4.3.3), Pytest 7.2.1 + pytest-xdist
+- **Backend:** Python 3.12, FastAPI 0.89.1, MongoDB (PyMongo 4.3.3), Pytest 7.2.1 + pytest-xdist, Black
 - **Frontend:** React 18, CRA (React Scripts 5.0.1)
 - **Deploy:** Docker Compose (MongoDB + backend + frontend), Nginx for static files
 
@@ -32,6 +32,12 @@ PYTHONPATH="$PWD/backend" pytest -n auto backend/tests/unit/      # unit only, p
 PYTHONPATH="$PWD/backend" pytest -n auto backend/tests/integration/ # integration only, parallel
 PYTHONPATH="$PWD/backend" pytest -v -s -x -k "dragon"            # verbose, print, stop-on-fail, filter
 
+# Backend formatting (Black, from project root)
+black backend
+
+# Frontend lint (includes the nesting limit)
+cd frontend && npm run lint
+
 # Docker Compose (full stack with local MongoDB)
 docker compose up --build
 
@@ -58,6 +64,9 @@ docker compose up mongo
 - Error message constants in `utils/__init__.py`; validation errors raise `HTTPException(status_code=400)`
 - Backend: absolute imports from `src/`; Frontend: relative imports
 - Constants in ALL_CAPS
+- Backend Python is formatted with Black (default settings, version pinned in `backend/requirements.txt`); run `black backend` before committing. Enforced by `backend/tests/unit/test_formatting.py`
+- Nesting limit: no function goes deeper than three levels (function body = 1, a block inside it = 2, a block inside that = 3). Un-nest by extraction (move the inner block into its own function) or inversion (flip the condition and return/continue early), not with nested function definitions. Enforced by `backend/tests/unit/test_nesting_depth.py` and the ESLint `max-depth` rule (`cd frontend && npm run lint`)
+- Scan the board with `iter_pieces()` / `iter_squares()` from `src/board.py` instead of nested row/column/piece loops
 
 ### Frontend-Backend Data Flow
 - Backend uses `snake_case`; Frontend uses `camelCase`; conversion in `GameStateContext.js`
@@ -112,4 +121,4 @@ Update AGENTS.md in the same commit when changing conventions, workflow, or tech
 
 **AGENTS.md is the single source:** `CLAUDE.md` (Claude) and `GEMINI.md` (Gemini) are symlinks to it, so edit only AGENTS.md. When updating the roadmap, apply changes to `README.md` as well.
 
-Last Updated: 2026-11-19
+Last Updated: 2026-12-16

@@ -16,13 +16,14 @@ Position = list[int]
 BoardState = list[list[Optional[list["Piece"]]]]
 """8x8 grid. Each cell is None (empty) or a list of Piece dicts."""
 
-Side = Literal['white', 'black', 'neutral']
+Side = Literal["white", "black", "neutral"]
 """'white', 'black', or 'neutral'."""
 
 
 # ---------------------------------------------------------------------------
 # Piece
 # ---------------------------------------------------------------------------
+
 
 class Piece(TypedDict, total=False):
     """A piece on the board. Only 'type' is required."""
@@ -52,6 +53,7 @@ class Piece(TypedDict, total=False):
 # Move results
 # ---------------------------------------------------------------------------
 
+
 class MoveResult(TypedDict):
     """Return value of get_moves_for_*() functions in moves.py."""
 
@@ -65,6 +67,7 @@ class MoveResult(TypedDict):
 # Bishop special captures
 # ---------------------------------------------------------------------------
 
+
 class BishopSpecialCapture(TypedDict):
     """A pending bishop debuff capture (3-stack instant capture)."""
 
@@ -75,6 +78,7 @@ class BishopSpecialCapture(TypedDict):
 # ---------------------------------------------------------------------------
 # Moved piece tracking
 # ---------------------------------------------------------------------------
+
 
 class MovedPiece(TypedDict):
     """Entry in the moved_pieces list from determine_pieces_that_have_moved()."""
@@ -88,6 +92,7 @@ class MovedPiece(TypedDict):
 # ---------------------------------------------------------------------------
 # Nested game-state structures
 # ---------------------------------------------------------------------------
+
 
 class CastleSideLog(TypedDict):
     has_king_moved: bool
@@ -156,6 +161,7 @@ class UnsafePositions(TypedDict):
 # Top-level GameState
 # ---------------------------------------------------------------------------
 
+
 class GameState(TypedDict, total=False):
     """Full game state dict as persisted in MongoDB and exchanged via API.
 
@@ -209,6 +215,7 @@ class GameState(TypedDict, total=False):
 # ---------------------------------------------------------------------------
 # Helper result types
 # ---------------------------------------------------------------------------
+
 
 class MonsterInfoEntry(TypedDict):
     position: Position

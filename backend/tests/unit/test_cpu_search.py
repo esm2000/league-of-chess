@@ -48,7 +48,9 @@ def test_apply_action_does_not_modify_input():
     _finish(game)
     snapshot = copy.deepcopy(game)
 
-    result = apply_action(game, {"type": "move", "from_pos": [1, 0], "to_pos": [2, 0]}, "black")
+    result = apply_action(
+        game, {"type": "move", "from_pos": [1, 0], "to_pos": [2, 0]}, "black"
+    )
 
     assert game == snapshot
     assert result["turn_count"] == 2
@@ -67,7 +69,12 @@ def test_apply_action_rejects_move_into_check():
     game["board_state"][0][4] = None
     game["board_state"][5][3] = [{"type": "black_king"}]
     _finish(game)
-    assert apply_action(game, {"type": "move", "from_pos": [5, 3], "to_pos": [6, 3]}, "black") is None
+    assert (
+        apply_action(
+            game, {"type": "move", "from_pos": [5, 3], "to_pos": [6, 3]}, "black"
+        )
+        is None
+    )
 
 
 def test_takes_hanging_queen():
@@ -91,7 +98,12 @@ def test_does_not_trade_rook_for_defended_pawn():
     game["board_state"][6][2] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    assert {"type": "capture", "from_pos": [2, 3], "to_pos": [5, 3], "capture_at": [5, 3]} in get_board_actions(game, "black")
+    assert {
+        "type": "capture",
+        "from_pos": [2, 3],
+        "to_pos": [5, 3],
+        "capture_at": [5, 3],
+    } in get_board_actions(game, "black")
 
     action = choose_action(game, time_limit=TIME_LIMIT)
 
@@ -134,7 +146,9 @@ def test_finds_mate_in_one():
 
 def test_takes_one_health_dragon():
     game = _make_game(turn_count=11)
-    game["board_state"][4][7] = [{"type": "neutral_dragon", "health": 1, "turn_spawned": 10}]
+    game["board_state"][4][7] = [
+        {"type": "neutral_dragon", "health": 1, "turn_spawned": 10}
+    ]
     game["board_state"][2][6] = [{"type": "black_knight"}]
     game["board_state"][1][0] = [{"type": "black_pawn", "pawn_buff": 0}]
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
@@ -149,7 +163,9 @@ def test_takes_one_health_dragon():
 def test_moves_piece_out_of_monster_zone_before_it_dies():
     """A queen whose kill mark fires next turn must leave the dragon's zone now."""
     game = _make_game(turn_count=13)
-    game["board_state"][4][7] = [{"type": "neutral_dragon", "health": 5, "turn_spawned": 10}]
+    game["board_state"][4][7] = [
+        {"type": "neutral_dragon", "health": 5, "turn_spawned": 10}
+    ]
     game["board_state"][3][6] = [{"type": "black_queen", "neutral_kill_mark": 14}]
     game["board_state"][1][0] = [{"type": "black_pawn", "pawn_buff": 0}]
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
@@ -166,12 +182,16 @@ def test_moves_piece_out_of_monster_zone_before_it_dies():
 def test_buffed_pawn_moves_are_searched():
     """Dragon-buffed pawns reach two squares, including a two-square diagonal capture."""
     game = _make_game()
-    game["board_state"][3][3] = [{"type": "black_pawn", "pawn_buff": 0, "dragon_buff": 1}]
+    game["board_state"][3][3] = [
+        {"type": "black_pawn", "pawn_buff": 0, "dragon_buff": 1}
+    ]
     game["board_state"][5][5] = [{"type": "white_rook"}]
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    pawn_actions = [a for a in get_board_actions(game, "black") if a["from_pos"] == [3, 3]]
+    pawn_actions = [
+        a for a in get_board_actions(game, "black") if a["from_pos"] == [3, 3]
+    ]
     destinations = {(a["type"], tuple(a["to_pos"])) for a in pawn_actions}
     assert ("move", (5, 3)) in destinations
     assert ("capture", (5, 5)) in destinations
@@ -192,7 +212,9 @@ def test_generates_moves_for_white():
     assert {"type": "move", "from_pos": [6, 0], "to_pos": [5, 0]} in actions
     assert all(a["from_pos"][0] >= 6 for a in actions)
 
-    result = apply_action(game, {"type": "move", "from_pos": [6, 0], "to_pos": [5, 0]}, "white")
+    result = apply_action(
+        game, {"type": "move", "from_pos": [6, 0], "to_pos": [5, 0]}, "white"
+    )
     assert result["turn_count"] == 3
 
 
@@ -235,7 +257,9 @@ def test_reversing_last_move_is_discouraged():
 
     for _ in range(5):
         action = choose_action(
-            game, time_limit=TIME_LIMIT, max_depth=1,
+            game,
+            time_limit=TIME_LIMIT,
+            max_depth=1,
             last_own_move={"from": [1, 2], "to": [3, 3]},
         )
         assert not (action["from_pos"] == [3, 3] and action["to_pos"] == [1, 2])
@@ -262,7 +286,9 @@ def test_forced_promotion_resolves_to_queen():
     game["board_state"][6][7] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    result = apply_action(game, {"type": "move", "from_pos": [6, 0], "to_pos": [7, 0]}, "black")
+    result = apply_action(
+        game, {"type": "move", "from_pos": [6, 0], "to_pos": [7, 0]}, "black"
+    )
     assert get_forced_action(result, "black")["type"] == "promote"
 
     resolved = resolve_forced_steps(result)
@@ -277,7 +303,9 @@ def test_forced_bishop_debuff_resolves_to_capture():
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    result = apply_action(game, {"type": "move", "from_pos": [1, 1], "to_pos": [2, 2]}, "black")
+    result = apply_action(
+        game, {"type": "move", "from_pos": [1, 1], "to_pos": [2, 2]}, "black"
+    )
     assert result["board_state"][5][5][0]["bishop_debuff"] == 3
     assert get_side_to_move(result) == "black"
     assert get_forced_action(result, "black")["type"] == "bishop_capture"
@@ -291,12 +319,18 @@ def test_forced_bishop_debuff_resolves_to_capture():
 def test_forced_sacrifice_gives_up_cheapest_marked_piece():
     game = _make_game()
     game["board_state"][2][3] = [{"type": "black_rook", "marked_for_death": True}]
-    game["board_state"][2][5] = [{"type": "black_pawn", "pawn_buff": 0, "marked_for_death": True}]
+    game["board_state"][2][5] = [
+        {"type": "black_pawn", "pawn_buff": 0, "marked_for_death": True}
+    ]
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
     forced = get_forced_action(game, "black")
-    assert forced == {"type": "sacrifice", "from_pos": [2, 5], "piece_type": "black_pawn"}
+    assert forced == {
+        "type": "sacrifice",
+        "from_pos": [2, 5],
+        "piece_type": "black_pawn",
+    }
 
     resolved = resolve_forced_steps(game)
     assert resolved["board_state"][2][5] is None
@@ -321,13 +355,20 @@ def test_sacrifice_next_to_empty_monster_square_is_accepted():
 def test_stunned_queen_does_not_get_assist_reset():
     """A capture in a stunned queen's reach must not grant a reset she cannot use."""
     game = _make_game()
-    game["board_state"][4][7] = [{"type": "black_queen", "is_stunned": True, "turn_stunned_for": 1}]
+    game["board_state"][4][7] = [
+        {"type": "black_queen", "is_stunned": True, "turn_stunned_for": 1}
+    ]
     game["board_state"][2][4] = [{"type": "black_bishop", "energize_stacks": 0}]
     game["board_state"][4][6] = [{"type": "white_knight"}]
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    capture = {"type": "capture", "from_pos": [2, 4], "to_pos": [4, 6], "capture_at": [4, 6]}
+    capture = {
+        "type": "capture",
+        "from_pos": [2, 4],
+        "to_pos": [4, 6],
+        "capture_at": [4, 6],
+    }
     result = apply_action(game, capture, "black")
 
     assert result["queen_reset"] is False
@@ -342,7 +383,12 @@ def test_unstunned_queen_still_gets_assist_reset():
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    capture = {"type": "capture", "from_pos": [2, 4], "to_pos": [4, 6], "capture_at": [4, 6]}
+    capture = {
+        "type": "capture",
+        "from_pos": [2, 4],
+        "to_pos": [4, 6],
+        "capture_at": [4, 6],
+    }
     result = apply_action(game, capture, "black")
 
     assert result["queen_reset"] is True
@@ -360,7 +406,12 @@ def test_bishop_debuff_resolves_during_queen_assist_reset():
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    capture = {"type": "capture", "from_pos": [2, 4], "to_pos": [4, 6], "capture_at": [4, 6]}
+    capture = {
+        "type": "capture",
+        "from_pos": [2, 4],
+        "to_pos": [4, 6],
+        "capture_at": [4, 6],
+    }
     result = apply_action(game, capture, "black")
 
     assert result["queen_reset"] is True

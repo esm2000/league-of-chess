@@ -90,17 +90,30 @@ const stopProcess = (childProcess) => new Promise((resolve) => {
     }, 5000);
 });
 
+// Each helper makes one attempt and reports failure so callers can retry until timeout.
+const isHttpOk = async (url) => {
+    try {
+        return (await fetch(url)).ok;
+    } catch (error) {
+        return false;
+    }
+};
+
+const fetchJsonIfOk = async (url) => {
+    try {
+        const response = await fetch(url);
+        return response.ok ? { json: await response.json() } : null;
+    } catch (error) {
+        return null;
+    }
+};
+
 const waitForHttpOk = async (url, timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
-        try {
-            const response = await fetch(url);
-            if (response.ok) {
-                return;
-            }
-        } catch (error) {
-            // Retry until timeout.
+        if (await isHttpOk(url)) {
+            return;
         }
 
         await sleep(200);
@@ -192,13 +205,9 @@ const waitForJson = async (url, timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
-        try {
-            const response = await fetch(url);
-            if (response.ok) {
-                return await response.json();
-            }
-        } catch (error) {
-            // Retry until timeout.
+        const result = await fetchJsonIfOk(url);
+        if (result) {
+            return result.json;
         }
 
         await sleep(200);
@@ -314,18 +323,22 @@ const navigate = async (session, url) => {
     await session.send('Page.navigate', { url });
 };
 
+const tryEvaluateJson = async (session, expression) => {
+    try {
+        return await evaluateJson(session, expression);
+    } catch (error) {
+        // The page context may be reloading; the caller retries.
+        return null;
+    }
+};
+
 const waitForValue = async (session, expression, timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
-        try {
-            const value = await evaluateJson(session, expression);
-
-            if (value) {
-                return value;
-            }
-        } catch (error) {
-            // Retry while the page context is reloading.
+        const value = await tryEvaluateJson(session, expression);
+        if (value) {
+            return value;
         }
 
         await sleep(150);
@@ -430,6 +443,16 @@ const renderGif = async (pythonExecutable, outputPath, frameDelayMs, framePaths)
     await runCommand(pythonExecutable, [PYTHON_GIF_SCRIPT, outputPath, String(frameDelayMs), ...framePaths]);
 };
 
+const resolveClipOrThrow = async (session, sceneId, stepIndex) => {
+    const clip = await resolveClipFromPage(session, sceneId, stepIndex);
+
+    if (!clip) {
+        throw new Error('Unable to resolve a clip rectangle from the rendered DOM.');
+    }
+
+    return clip;
+};
+
 const captureScene = async (session, baseUrl, scene, outputDir, framesDir, pythonExecutable) => {
     const framePaths = [];
 
@@ -438,12 +461,7 @@ const captureScene = async (session, baseUrl, scene, outputDir, framesDir, pytho
         await navigate(session, sceneUrl);
 
         try {
-            const clip = await resolveClipFromPage(session, scene.id, stepIndex);
-
-            if (!clip) {
-                throw new Error('Unable to resolve a clip rectangle from the rendered DOM.');
-            }
-
+            const clip = await resolveClipOrThrow(session, scene.id, stepIndex);
             const frameOutputPath = path.join(framesDir, `${scene.id}-${String(stepIndex).padStart(2, '0')}.png`);
             await capturePng(session, frameOutputPath, clip);
             framePaths.push(frameOutputPath);

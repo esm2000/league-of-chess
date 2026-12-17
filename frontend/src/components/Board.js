@@ -68,19 +68,15 @@ const Board = () => {
             setPawnExchangePosition(null)
             return
         }
-        if (possibleMoves.length === 0 && possibleCaptures.length === 0) {
-            for (let col = 0; col < 8; col++) {
-                const square = boardState[0]?.[col]
-                if (square?.length) {
-                    const whitePawn = square.find(piece => piece.type === "white_pawn")
-                    if (whitePawn) {
-                        setPawnExchangePosition([0, col])
-                        return
-                    }
-                }
-            }
+        if (possibleMoves.length > 0 || possibleCaptures.length > 0) {
+            setPawnExchangePosition(null)
+            return
         }
-        setPawnExchangePosition(null)
+        // A white pawn on the back rank with no moves pending is waiting to be exchanged.
+        const pawnCol = [0, 1, 2, 3, 4, 5, 6, 7].find(col =>
+            boardState[0]?.[col]?.some(piece => piece.type === "white_pawn")
+        )
+        setPawnExchangePosition(pawnCol === undefined ? null : [0, pawnCol])
     }, [boardState, possibleMoves, possibleCaptures, turnCount])
 
     const gutterSize = isMobile ? 2.4 : 1.2

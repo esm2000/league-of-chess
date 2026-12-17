@@ -36,7 +36,17 @@ class TestRecordMovedPiecesRegularMoves:
         assert state["latest_movement"]["record"][0]["current_position"] == [4, 3]
 
     def test_capture_only_does_not_update_latest_movement(self):
-        existing = {"turn_count": 4, "record": [{"piece": {"type": "white_bishop"}, "side": "white", "previous_position": [5, 2], "current_position": [3, 4]}]}
+        existing = {
+            "turn_count": 4,
+            "record": [
+                {
+                    "piece": {"type": "white_bishop"},
+                    "side": "white",
+                    "previous_position": [5, 2],
+                    "current_position": [3, 4],
+                }
+            ],
+        }
         state = _make_game_state(turn_count=5, latest_movement=copy.deepcopy(existing))
         captured = [_make_moved_piece("black_pawn", "black", [3, 4], [None, None])]
 
@@ -48,7 +58,17 @@ class TestRecordMovedPiecesRegularMoves:
 class TestRecordMovedPiecesSpawns:
     def test_spawn_only_does_not_overwrite_latest_movement(self):
         """Critical: spawn-only turns must preserve latest_movement for bishop debuff tracking."""
-        existing = {"turn_count": 4, "record": [{"piece": {"type": "white_bishop"}, "side": "white", "previous_position": [5, 2], "current_position": [3, 4]}]}
+        existing = {
+            "turn_count": 4,
+            "record": [
+                {
+                    "piece": {"type": "white_bishop"},
+                    "side": "white",
+                    "previous_position": [5, 2],
+                    "current_position": [3, 4],
+                }
+            ],
+        }
         state = _make_game_state(turn_count=5, latest_movement=copy.deepcopy(existing))
         spawned = [_make_moved_piece("black_pawn", "black", [None, None], [1, 7])]
 
@@ -70,7 +90,17 @@ class TestRecordMovedPiecesSpawns:
 
     def test_no_spawns_clears_latest_spawns(self):
         state = _make_game_state(turn_count=5)
-        state["latest_spawns"] = {"turn_count": 4, "record": [{"piece": {"type": "black_pawn"}, "side": "black", "previous_position": [None, None], "current_position": [1, 7]}]}
+        state["latest_spawns"] = {
+            "turn_count": 4,
+            "record": [
+                {
+                    "piece": {"type": "black_pawn"},
+                    "side": "black",
+                    "previous_position": [None, None],
+                    "current_position": [1, 7],
+                }
+            ],
+        }
         moved = [_make_moved_piece("white_pawn", "white", [6, 3], [4, 3])]
 
         record_moved_pieces_this_turn(state, moved)

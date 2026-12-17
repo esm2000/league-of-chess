@@ -8,6 +8,7 @@ gold, and capture point advantage. See docs/cpu-eval-research.md for the reasoni
 
 from __future__ import annotations
 
+from src.board import iter_pieces
 from src.types import GameState, Piece
 from src.utils.monsters import MONSTER_INFO
 
@@ -150,7 +151,9 @@ def get_material_value(piece_type: str, turn_count: int = 0) -> int:
     if "bishop" in piece_type:
         return BISHOP_VALUE
     if "rook" in piece_type:
-        return ROOK_BASE_VALUE + ROOK_VALUE_PER_EXTRA_RANGE * (get_rook_range(turn_count) - ROOK_BASE_RANGE)
+        return ROOK_BASE_VALUE + ROOK_VALUE_PER_EXTRA_RANGE * (
+            get_rook_range(turn_count) - ROOK_BASE_RANGE
+        )
     if "queen" in piece_type:
         return QUEEN_VALUE
     return 0
@@ -170,21 +173,31 @@ def _in_zone(row: int, col: int, center: list) -> bool:
     return abs(row - center[0]) <= 1 and abs(col - center[1]) <= 1
 
 
+def _find_piece_of_type(square, piece_type: str):
+    """Return the first piece on the square with exactly this type, or None."""
+    for piece in square or []:
+        if piece.get("type") == piece_type:
+            return piece
+    return None
+
+
 def _get_live_monsters(board_state: list) -> list[dict]:
     """Return the monsters currently on the board with their position and health."""
     live = []
-    seen = set()
     for monster_type, info in MONSTER_INFO.items():
         row, col = info["position"]
-        for piece in board_state[row][col] or []:
-            if piece.get("type") == monster_type and monster_type not in seen:
-                seen.add(monster_type)
-                live.append({
-                    "type": monster_type,
-                    "position": info["position"],
-                    "health": piece.get("health", info["max_health"]),
-                    "max_health": info["max_health"],
-                })
+        # Only the first matching piece counts, so each monster is listed once.
+        piece = _find_piece_of_type(board_state[row][col], monster_type)
+        if piece is None:
+            continue
+        live.append(
+            {
+                "type": monster_type,
+                "position": info["position"],
+                "health": piece.get("health", info["max_health"]),
+                "max_health": info["max_health"],
+            }
+        )
     return live
 
 
@@ -217,8 +230,15 @@ def _can_escape_kill_mark(piece: Piece, side: str, turn_count: int) -> bool:
     return next_owner_turn + 1 <= kill_mark
 
 
-def _score_piece(piece: Piece, side: str, row: int, col: int, turn_count: int,
-                 live_monsters: list[dict], spawn_squares: list[list]) -> float:
+def _score_piece(
+    piece: Piece,
+    side: str,
+    row: int,
+    col: int,
+    turn_count: int,
+    live_monsters: list[dict],
+    spawn_squares: list[list],
+) -> float:
     piece_type = piece["type"]
     value = get_material_value(piece_type, turn_count)
     score = value + get_square_bonus(piece_type, row, col)
@@ -242,12 +262,13 @@ def _score_piece(piece: Piece, side: str, row: int, col: int, turn_count: int,
             score += FULL_ENERGIZE_BONUS
 
     for monster in live_monsters:
-        if _in_zone(row, col, monster["position"]):
-            if _can_escape_kill_mark(piece, side, turn_count):
-                score -= MONSTER_ZONE_TEMPO_PENALTY
-            else:
-                score -= value * DOOMED_PIECE_PENALTY_FRACTION
-            break
+        if not _in_zone(row, col, monster["position"]):
+            continue
+        if _can_escape_kill_mark(piece, side, turn_count):
+            score -= MONSTER_ZONE_TEMPO_PENALTY
+        else:
+            score -= value * DOOMED_PIECE_PENALTY_FRACTION
+        break
 
     if [row, col] in spawn_squares:
         score -= value * SPAWN_SQUARE_PENALTY_FRACTION
@@ -279,6 +300,15 @@ def _score_side_globals(game_state: GameState, side: str, pawn_count: int) -> fl
     return score
 
 
+def _count_piece_in_zones(
+    pieces_in_zone: dict, live_monsters: list[dict], row: int, col: int, piece_side: str
+) -> None:
+    """Add one to `piece_side`'s count for every live monster whose zone covers the square."""
+    for monster in live_monsters:
+        if _in_zone(row, col, monster["position"]):
+            pieces_in_zone[monster["type"]][piece_side] += 1
+
+
 def evaluate(game_state: GameState, side: str = "black") -> int:
     """Score a game state in centipawns from `side`'s point of view.
 
@@ -303,37 +333,40 @@ def evaluate(game_state: GameState, side: str = "black") -> int:
     pawn_counts = {"white": 0, "black": 0}
     non_king_counts = {"white": 0, "black": 0}
     lowest_marked_value = {"white": None, "black": None}
-    pieces_in_zone = {monster["type"]: {"white": 0, "black": 0} for monster in live_monsters}
+    pieces_in_zone = {
+        monster["type"]: {"white": 0, "black": 0} for monster in live_monsters
+    }
 
-    for row in range(8):
-        for col in range(8):
-            for piece in board_state[row][col] or []:
-                piece_type = piece.get("type", "")
-                piece_side = piece_type.partition("_")[0]
-                if piece_side not in totals:
-                    continue
-                totals[piece_side] += _score_piece(
-                    piece, piece_side, row, col, turn_count, live_monsters, spawn_squares
-                )
-                if "king" in piece_type:
-                    continue
-                non_king_counts[piece_side] += 1
-                if "pawn" in piece_type:
-                    pawn_counts[piece_side] += 1
-                if piece.get("marked_for_death"):
-                    value = get_material_value(piece_type, turn_count)
-                    current = lowest_marked_value[piece_side]
-                    lowest_marked_value[piece_side] = value if current is None else min(current, value)
-                for monster in live_monsters:
-                    if _in_zone(row, col, monster["position"]):
-                        pieces_in_zone[monster["type"]][piece_side] += 1
+    for row, col, piece in iter_pieces(board_state):
+        piece_type = piece.get("type", "")
+        piece_side = piece_type.partition("_")[0]
+        if piece_side not in totals:
+            continue
+        totals[piece_side] += _score_piece(
+            piece, piece_side, row, col, turn_count, live_monsters, spawn_squares
+        )
+        if "king" in piece_type:
+            continue
+        non_king_counts[piece_side] += 1
+        if "pawn" in piece_type:
+            pawn_counts[piece_side] += 1
+        if piece.get("marked_for_death"):
+            value = get_material_value(piece_type, turn_count)
+            current = lowest_marked_value[piece_side]
+            lowest_marked_value[piece_side] = (
+                value if current is None else min(current, value)
+            )
+        if live_monsters:
+            _count_piece_in_zones(pieces_in_zone, live_monsters, row, col, piece_side)
 
     # Only the two kings left is a draw.
     if non_king_counts["white"] == 0 and non_king_counts["black"] == 0:
         return 0
 
     for current_side in SIDES:
-        totals[current_side] += _score_side_globals(game_state, current_side, pawn_counts[current_side])
+        totals[current_side] += _score_side_globals(
+            game_state, current_side, pawn_counts[current_side]
+        )
         # A side with marked pieces must surrender exactly one of them.
         if lowest_marked_value[current_side] is not None:
             totals[current_side] -= lowest_marked_value[current_side]
