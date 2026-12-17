@@ -73,10 +73,22 @@ const stopProcess = (childProcess) => new Promise((resolve) => {
     setTimeout(() => { if (childProcess.exitCode === null) childProcess.kill('SIGKILL'); }, 5000);
 });
 
+// Each helper makes one attempt and returns null on any failure so callers can retry.
+const isHttpOk = async (url) => {
+    try { return (await fetch(url)).ok; } catch { return false; }
+};
+
+const fetchJsonIfOk = async (url) => {
+    try {
+        const r = await fetch(url);
+        return r.ok ? { json: await r.json() } : null;
+    } catch { return null; }
+};
+
 const waitForHttpOk = async (url, timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        try { const r = await fetch(url); if (r.ok) return; } catch {}
+        if (await isHttpOk(url)) return;
         await sleep(200);
     }
     throw new Error(`Timed out waiting for ${url}.`);
@@ -85,7 +97,8 @@ const waitForHttpOk = async (url, timeoutMs) => {
 const waitForJson = async (url, timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        try { const r = await fetch(url); if (r.ok) return await r.json(); } catch {}
+        const result = await fetchJsonIfOk(url);
+        if (result) return result.json;
         await sleep(200);
     }
     throw new Error(`Timed out waiting for ${url}.`);
@@ -206,10 +219,15 @@ const evaluateJson = async (session, expression) => {
 
 const navigate = async (session, url) => { await session.send('Page.navigate', { url }); };
 
+const tryEvaluateJson = async (session, expression) => {
+    try { return await evaluateJson(session, expression); } catch { return null; }
+};
+
 const waitForValue = async (session, expression, timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        try { const v = await evaluateJson(session, expression); if (v) return v; } catch {}
+        const v = await tryEvaluateJson(session, expression);
+        if (v) return v;
         await sleep(150);
     }
     throw new Error(`Timed out waiting for: ${expression}`);

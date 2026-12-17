@@ -208,13 +208,11 @@ const convertKeysToCamelCase = (obj) => {
     }
     if (obj !== null && typeof obj === 'object') {
         const newObj = {};
-        for (const key in obj) {
-            if (Object.prototype.hasOwnProperty.call(obj, key)) {
-                const newKey = key.replace(/([-_][a-z])/gi, (group) =>
-                    group.toUpperCase().replace('-', '').replace('_', '')
-                );
-                newObj[newKey] = convertKeysToCamelCase(obj[key]);
-            }
+        for (const key of Object.keys(obj)) {
+            const newKey = key.replace(/([-_][a-z])/gi, (group) =>
+                group.toUpperCase().replace('-', '').replace('_', '')
+            );
+            newObj[newKey] = convertKeysToCamelCase(obj[key]);
         }
         return newObj;
     }
@@ -227,11 +225,9 @@ const convertKeysToSnakeCase = (obj) => {
     }
     if (obj !== null && typeof obj === 'object') {
         const result = {};
-        for (const key in obj) {
-            if (Object.prototype.hasOwnProperty.call(obj, key)) {
-                const newKey = key.replace(/([A-Z])/g, "_$1").toLowerCase();
-                result[newKey] = convertKeysToSnakeCase(obj[key]);
-            }
+        for (const key of Object.keys(obj)) {
+            const newKey = key.replace(/([A-Z])/g, "_$1").toLowerCase();
+            result[newKey] = convertKeysToSnakeCase(obj[key]);
         }
         return result;
     }
@@ -345,31 +341,39 @@ const getPiecePrice = (pieceType) => {
     return price
 }
 
+// Walk one diagonal from (row, col) and return the first square holding an opposing bishop.
+function findBishopAlongDiagonal(boardState, opposingSide, row, col, dRow, dCol) {
+    let currentRow = row + dRow;
+    let currentCol = col + dCol;
+
+    while (currentRow >= 0 && currentRow < 8 && currentCol >= 0 && currentCol < 8) {
+        const pieceArray = boardState[currentRow][currentCol];
+
+        if (pieceArray.some(piece => piece.type.toLowerCase.includes(opposingSide) && piece.type.toLowerCase.includes("bishop"))) {
+            return [currentRow, currentCol];
+        }
+
+        currentRow += dRow;
+        currentCol += dCol;
+    }
+
+    return null;
+}
+
 function findThreateningBishop(boardState, side, row, col) {
     const directions = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
     const opposingSide = PLAYERS.find(player => player !== side)
-  
-    for (const [dRow, dCol] of directions) {
-      let currentRow = row + dRow;
-      let currentCol = col + dCol;
-  
-      while (currentRow >= 0 && currentRow < 8 && currentCol >= 0 && currentCol < 8) {
-        const pieceArray = boardState[currentRow][currentCol];
 
-        for (const piece of pieceArray) {
-            if (piece.type.toLowerCase.includes(opposingSide) && piece.type.toLowerCase.includes("bishop")) {
-                return [currentRow, currentCol];
-            }
+    for (const [dRow, dCol] of directions) {
+        const bishopPosition = findBishopAlongDiagonal(boardState, opposingSide, row, col, dRow, dCol);
+        if (bishopPosition) {
+            return bishopPosition;
         }
-  
-        currentRow += dRow;
-        currentCol += dCol;
-      }
     }
-  
+
     return null;
-  }
+}
 
 const useIsMobile = () => {
     const query = window.matchMedia("(max-width: 1024px) and (orientation: portrait)")

@@ -284,19 +284,13 @@ const Piece = (props) => {
     const isAdjacentToHeraldBuffedPiece = () => {
         if (!props.type.toLowerCase().includes('pawn')) return false
         const boardState = gameState.boardState
-        for (let dr = -1; dr <= 1; dr++) {
-            for (let dc = -1; dc <= 1; dc++) {
-                if (dr === 0 && dc === 0) continue
-                const r = props.row + dr
-                const c = props.col + dc
-                if (r < 0 || r > 7 || c < 0 || c > 7) continue
-                const square = boardState[r]?.[c]
-                if (square?.some(piece => piece.type.includes(props.side) && piece.boardHeraldBuff)) {
-                    return true
-                }
-            }
+        const isHeraldBuffedAllyAt = (r, c) => {
+            if (r === props.row && c === props.col) return false
+            if (r < 0 || r > 7 || c < 0 || c > 7) return false
+            return Boolean(boardState[r]?.[c]?.some(piece => piece.type.includes(props.side) && piece.boardHeraldBuff))
         }
-        return false
+        const offsets = [-1, 0, 1]
+        return offsets.some(dr => offsets.some(dc => isHeraldBuffedAllyAt(props.row + dr, props.col + dc)))
     }
 
     const getActiveNeutralBuffs = () => {

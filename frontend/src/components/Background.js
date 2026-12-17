@@ -84,24 +84,24 @@ const Square = (props) => {
 
     const handleSquareClick = () => {
         if (gameState.isReplaying) return
-        if (positionInPlay?.[0] != null && positionInPlay?.[1] != null) {
-            const newBoardState = [...gameState.boardState]
-            const newPositionInPlay = [null, null]
-            const pieceInPlay = newBoardState[positionInPlay[0]][positionInPlay[1]].find(piece => piece.type.includes(PLAYERS[0]))
-            if (pieceInPlay) {
-                if (newBoardState[row][col]) {
-                    newBoardState[row][col].push(pieceInPlay)
-                } else {
-                    newBoardState[row][col] = [pieceInPlay]
-                }
-                newBoardState[positionInPlay[0]][positionInPlay[1]] = newBoardState[positionInPlay[0]][positionInPlay[1]]?.filter(piece => piece.type !== pieceInPlay.type)
+        if (positionInPlay?.[0] == null || positionInPlay?.[1] == null) return
+
+        const newBoardState = [...gameState.boardState]
+        const newPositionInPlay = [null, null]
+        const pieceInPlay = newBoardState[positionInPlay[0]][positionInPlay[1]].find(piece => piece.type.includes(PLAYERS[0]))
+        if (pieceInPlay) {
+            if (newBoardState[row][col]) {
+                newBoardState[row][col].push(pieceInPlay)
+            } else {
+                newBoardState[row][col] = [pieceInPlay]
             }
-            gameState.updateGameState({
-                ...gameState, 
-                boardState: newBoardState,
-                positionInPlay: newPositionInPlay
-            })
+            newBoardState[positionInPlay[0]][positionInPlay[1]] = newBoardState[positionInPlay[0]][positionInPlay[1]]?.filter(piece => piece.type !== pieceInPlay.type)
         }
+        gameState.updateGameState({
+            ...gameState, 
+            boardState: newBoardState,
+            positionInPlay: newPositionInPlay
+        })
     }
 
     const [isHovering, setIsHovering] = useState(false)
