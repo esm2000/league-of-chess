@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import random
+import threading
 import time
 from typing import Optional
 
@@ -38,6 +39,15 @@ BOARD_MOVE_TYPES = ("move", "capture", "castle")
 
 class SearchTimeout(Exception):
     """Raised inside the search when the time budget runs out."""
+
+
+# Pipeline crashes swallowed by apply_action during the current thread's search.
+# Logging is suppressed while searching, so choose_action reports the count afterwards.
+_search_stats = threading.local()
+
+
+def get_swallowed_crash_count() -> int:
+    return getattr(_search_stats, "pipeline_crashes", 0)
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +185,7 @@ def apply_action(game_state: GameState, action: dict, side: str) -> Optional[Gam
     except Exception:
         # A pipeline crash on a speculative state must not cost the CPU its turn;
         # treat the action as unavailable.
+        _search_stats.pipeline_crashes = get_swallowed_crash_count() + 1
         return None
     if result is None:
         return None
@@ -448,8 +459,13 @@ def choose_action(
     """
     started = time.monotonic()
     searcher = _Searcher(side, started + time_limit)
+    _search_stats.pipeline_crashes = 0
     with suppress_logging():
         candidates, completed_depth = _search_root(game_state, side, searcher, max_depth, last_own_move)
+
+    crashes = get_swallowed_crash_count()
+    if crashes:
+        logger.warning(f"CPU search: the update pipeline crashed on {crashes} simulated moves; they were treated as illegal")
 
     if not candidates:
         return None

@@ -1,9 +1,11 @@
 """Unit tests for the CPU lookahead search."""
 
 import copy
+import logging
 import time
 
 from mocks.empty_game import empty_game
+import src.cpu_search as cpu_search
 from src.cpu_search import (
     apply_action,
     choose_action,
@@ -368,3 +370,22 @@ def test_bishop_debuff_resolves_during_queen_assist_reset():
     resolved = resolve_forced_steps(result)
     assert resolved["board_state"][6][4] is None
     assert "white_rook" in resolved["captured_pieces"]["black"]
+
+
+def test_swallowed_pipeline_crashes_are_reported(monkeypatch, caplog):
+    """Crashes inside simulated moves are hidden by log suppression, so the search reports a count."""
+    game = _make_game()
+    game["board_state"][1][0] = [{"type": "black_pawn", "pawn_buff": 0}]
+    game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
+    _finish(game)
+
+    def crash(old_state, new_state):
+        raise RuntimeError("simulated pipeline bug")
+
+    monkeypatch.setattr(cpu_search, "simulate_game_update", crash)
+    with caplog.at_level(logging.WARNING):
+        action = choose_action(game, "black", time_limit=TIME_LIMIT)
+
+    assert action is None
+    assert cpu_search.get_swallowed_crash_count() > 0
+    assert "crashed on" in caplog.text
