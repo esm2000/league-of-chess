@@ -7,7 +7,8 @@ from src.utils.game_state import clear_game
 from tests.test_utils import (
     select_white_piece, select_black_piece, 
     move_white_piece, move_black_piece, 
-    select_and_move_white_piece, select_and_move_black_piece
+    select_and_move_white_piece, select_and_move_black_piece,
+    move_piece, select_and_move_piece
 )
 
 
@@ -40,10 +41,7 @@ def test_check(game):
 
         # must get out of check
         with pytest.raises(HTTPException):
-            if side == "white":
-                game = move_white_piece(game=game, from_row=7, from_col=0, to_row=7, to_col=1)
-            else:
-                game = move_black_piece(game=game, from_row=7, from_col=0, to_row=7, to_col=1)
+            game = move_piece(game=game, side=side, from_row=7, from_col=0, to_row=7, to_col=1)
         
         if side == "white":
             game = move_white_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
@@ -178,10 +176,7 @@ def test_check_and_needs_a_non_king_piece_to_get_it_out_of_check_through_capture
             game_on_next_turn["board_state"][0][0] = None
             game_state = api.GameStateRequest(**game_on_next_turn)
             game = api.update_game_state(game["id"], game_state, Response())
-            if side == "white":
-                game = select_and_move_white_piece(game=game, from_row=0, from_col=0, to_row=1, to_col=0)
-            else:
-                game = select_and_move_black_piece(game=game, from_row=0, from_col=0, to_row=1, to_col=0)
+            game = select_and_move_piece(game=game, side=side, from_row=0, from_col=0, to_row=1, to_col=0)
 
         if side == "white":
             game = select_white_piece(game=game, row=0, col=7)
@@ -351,10 +346,7 @@ def test_king_cant_put_itself_in_check(game):
             game = select_black_piece(game=game, row=0, col=0)
 
         with pytest.raises(HTTPException):
-            if side == "white":
-                game = move_white_piece(game=game, from_row=0, from_col=0, to_row=0, to_col=1)
-            else:
-                game = move_black_piece(game=game, from_row=0, from_col=0, to_row=0, to_col=1)
+            game = move_piece(game=game, side=side, from_row=0, from_col=0, to_row=0, to_col=1)
 
 
 
@@ -382,10 +374,7 @@ def test_king_cant_get_close_to_king(game):
             game = select_black_piece(game=game, row=3, col=2)
         
         with pytest.raises(HTTPException):
-            if side == "white":
-                game = move_white_piece(game=game, from_row=3, from_col=2, to_row=3, to_col=3)
-            else:
-                game = move_black_piece(game=game, from_row=3, from_col=2, to_row=3, to_col=3)
+            game = move_piece(game=game, side=side, from_row=3, from_col=2, to_row=3, to_col=3)
 
 
 def test_king_in_check_from_pawn_with_board_herald_buff(game):

@@ -1,4 +1,5 @@
 import copy
+import itertools
 from fastapi import HTTPException, Response
 import pytest
 
@@ -7,7 +8,8 @@ from src.utils.game_state import clear_game
 from tests.test_utils import (
     select_white_piece, select_black_piece,
     move_white_piece, move_black_piece,
-    select_and_move_white_piece, select_and_move_black_piece
+    select_and_move_white_piece, select_and_move_black_piece,
+    select_piece, select_and_move_piece
 )
 
 
@@ -36,10 +38,7 @@ def test_capture_point_advantage_calculation(game):
             game_state = api.GameStateRequest(**game_on_next_turn)
             game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
-            if side == "white":
-                game = select_white_piece(game, row=1, col=0)
-            else:
-                game = select_black_piece(game, row=1, col=0)
+            game = select_piece(game, side, row=1, col=0)
 
             # the king is worth no points so the capture point advantage is cut in half when caulcating average piece value
             assert game["capture_point_advantage"] == [side, piece_values[piece_type] / 2]
@@ -71,6 +70,48 @@ def test_capture_point_advantage_calculation_tie(game):
         assert game["capture_point_advantage"] is None
 
 
+def _place_pieces_for_pawn_buff_case(game_on_next_turn, side, extra_pieces):
+    if side == "white":
+        game_on_next_turn["board_state"][7][7] = [{"type": "white_king"}]
+        game_on_next_turn["board_state"][6][3] = [{"type": "white_pawn"}]
+        if extra_pieces == "rook":
+            game_on_next_turn["board_state"][7][0] = [{"type": "white_rook"}]
+        else:
+            game_on_next_turn["board_state"][7][0] = [{"type": "white_queen"}]
+            game_on_next_turn["board_state"][7][1] = [{"type": "white_queen"}]
+        game_on_next_turn["board_state"][0][0] = [{"type": "black_king"}]
+        game_on_next_turn["board_state"][1][3] = [{"type": "black_pawn"}]
+    else:
+        game_on_next_turn["board_state"][0][0] = [{"type": "black_king"}]
+        game_on_next_turn["board_state"][1][3] = [{"type": "black_pawn"}]
+        if extra_pieces == "rook":
+            game_on_next_turn["board_state"][0][7] = [{"type": "black_rook"}]
+        else:
+            game_on_next_turn["board_state"][0][7] = [{"type": "black_queen"}]
+            game_on_next_turn["board_state"][0][6] = [{"type": "black_queen"}]
+        game_on_next_turn["board_state"][7][7] = [{"type": "white_king"}]
+        game_on_next_turn["board_state"][6][3] = [{"type": "white_pawn"}]
+
+
+def _pieces_on_board(game):
+    for row, col in itertools.product(range(8), range(8)):
+        square = game["board_state"][row][col] or []
+        for piece in square:
+            yield row, col, piece
+
+
+def _assert_pawn_buffs(game, side, opposite_side, expected_pawn_buff):
+    for row, col, piece in _pieces_on_board(game):
+        if "pawn" not in piece.get("type", ""):
+            continue
+        if side in piece["type"]:
+            assert piece["pawn_buff"] == expected_pawn_buff, \
+                f"{side} pawn at [{row}][{col}] expected pawn_buff={expected_pawn_buff}, got {piece['pawn_buff']}"
+        elif opposite_side in piece["type"]:
+            assert piece["pawn_buff"] == 0, \
+                f"{opposite_side} pawn at [{row}][{col}] expected pawn_buff=0, got {piece['pawn_buff']}"
+
+
 def test_pawn_buff_assigned_to_winning_side_pawns_based_on_capture_point_advantage(game):
     test_cases = [
         # (extra_pieces, expected_pawn_buff)
@@ -82,56 +123,26 @@ def test_pawn_buff_assigned_to_winning_side_pawns_based_on_capture_point_advanta
         ("two_queens", 3),
     ]
 
-    for side in ["white", "black"]:
+    for side, (extra_pieces, expected_pawn_buff) in itertools.product(["white", "black"], test_cases):
         opposite_side = "white" if side == "black" else "black"
-        for extra_pieces, expected_pawn_buff in test_cases:
-            game = clear_game(game)
-            game_on_next_turn = copy.deepcopy(game)
+        game = clear_game(game)
+        game_on_next_turn = copy.deepcopy(game)
 
-            if side == "white":
-                game_on_next_turn["board_state"][7][7] = [{"type": "white_king"}]
-                game_on_next_turn["board_state"][6][3] = [{"type": "white_pawn"}]
-                if extra_pieces == "rook":
-                    game_on_next_turn["board_state"][7][0] = [{"type": "white_rook"}]
-                else:
-                    game_on_next_turn["board_state"][7][0] = [{"type": "white_queen"}]
-                    game_on_next_turn["board_state"][7][1] = [{"type": "white_queen"}]
-                game_on_next_turn["board_state"][0][0] = [{"type": "black_king"}]
-                game_on_next_turn["board_state"][1][3] = [{"type": "black_pawn"}]
-            else:
-                game_on_next_turn["board_state"][0][0] = [{"type": "black_king"}]
-                game_on_next_turn["board_state"][1][3] = [{"type": "black_pawn"}]
-                if extra_pieces == "rook":
-                    game_on_next_turn["board_state"][0][7] = [{"type": "black_rook"}]
-                else:
-                    game_on_next_turn["board_state"][0][7] = [{"type": "black_queen"}]
-                    game_on_next_turn["board_state"][0][6] = [{"type": "black_queen"}]
-                game_on_next_turn["board_state"][7][7] = [{"type": "white_king"}]
-                game_on_next_turn["board_state"][6][3] = [{"type": "white_pawn"}]
+        _place_pieces_for_pawn_buff_case(game_on_next_turn, side, extra_pieces)
 
-            game_on_next_turn["turn_count"] = 0 if side == "white" else 1
+        game_on_next_turn["turn_count"] = 0 if side == "white" else 1
 
-            game_state = api.GameStateRequest(**game_on_next_turn)
-            game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
+        game_state = api.GameStateRequest(**game_on_next_turn)
+        game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
 
-            # Move king one square to trigger the pipeline (which calls reassign_pawn_buffs)
-            if side == "white":
-                game = select_and_move_white_piece(game, from_row=7, from_col=7, to_row=7, to_col=6)
-            else:
-                game = select_and_move_black_piece(game, from_row=0, from_col=0, to_row=0, to_col=1)
+        # Move king one square to trigger the pipeline (which calls reassign_pawn_buffs)
+        if side == "white":
+            game = select_and_move_white_piece(game, from_row=7, from_col=7, to_row=7, to_col=6)
+        else:
+            game = select_and_move_black_piece(game, from_row=0, from_col=0, to_row=0, to_col=1)
 
-            # Verify pawn_buff values across the board
-            for row in range(8):
-                for col in range(8):
-                    square = game["board_state"][row][col] or []
-                    for piece in square:
-                        if "pawn" in piece.get("type", ""):
-                            if side in piece["type"]:
-                                assert piece["pawn_buff"] == expected_pawn_buff, \
-                                    f"{side} pawn at [{row}][{col}] expected pawn_buff={expected_pawn_buff}, got {piece['pawn_buff']}"
-                            elif opposite_side in piece["type"]:
-                                assert piece["pawn_buff"] == 0, \
-                                    f"{opposite_side} pawn at [{row}][{col}] expected pawn_buff=0, got {piece['pawn_buff']}"
+        # Verify pawn_buff values across the board
+        _assert_pawn_buffs(game, side, opposite_side, expected_pawn_buff)
 
 
 def test_king_cannot_be_captured(game):
@@ -415,10 +426,39 @@ def test_that_not_choosing_a_piece_to_die_invalidates_game_state(game):
         assert game["turn_count"] == 45 if side == "white" else 46
         
         with pytest.raises(HTTPException):
-            if side == "white":
-                game = select_and_move_black_piece(game, from_row=4, from_col=4, to_row=5, to_col=4)
-            else:
-                game = select_and_move_white_piece(game, from_row=4, from_col=4, to_row=5, to_col=4)
+            game = select_and_move_piece(game, opposite_side, from_row=4, from_col=4, to_row=5, to_col=4)
+
+
+def _assert_normal_moves_rejected_until_piece_is_surrendered(game, side):
+    if side == "white":
+        # enemy side moving normally should not be allowed
+        with pytest.raises(HTTPException):
+            game = select_black_piece(game=game, row=1, col=1)
+
+        with pytest.raises(HTTPException):
+            game = move_black_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
+
+        # current side moving normally should not be allowed until an enemy piece is sacrificed
+        with pytest.raises(HTTPException):
+            game = select_white_piece(game=game, row=7, col=0)
+        
+        with pytest.raises(HTTPException):
+            game = move_white_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+
+    else:
+        # enemy side moving normally should not be allowed
+        with pytest.raises(HTTPException):
+            game = select_white_piece(game=game, row=1, col=1)
+
+        with pytest.raises(HTTPException):
+            game = move_white_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
+
+        # current side moving normally should not be allowed until an enemy piece is sacrificed
+        with pytest.raises(HTTPException):
+            game = select_black_piece(game=game, row=7, col=0)
+        
+        with pytest.raises(HTTPException):
+            game = move_black_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
 
 
 def test_surrendering_a_marked_for_death_piece_while_all_pieces_are_stunned(game):
@@ -462,35 +502,7 @@ def test_surrendering_a_marked_for_death_piece_while_all_pieces_are_stunned(game
         assert game["board_state"][0][1][0].get("marked_for_death", False)
         assert game["board_state"][1][1][0].get("marked_for_death", False)
 
-        if side == "white":
-            # enemy side moving normally should not be allowed
-            with pytest.raises(HTTPException):
-                game = select_black_piece(game=game, row=1, col=1)
-
-            with pytest.raises(HTTPException):
-                game = move_black_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
-
-            # current side moving normally should not be allowed until an enemy piece is sacrificed
-            with pytest.raises(HTTPException):
-                game = select_white_piece(game=game, row=7, col=0)
-            
-            with pytest.raises(HTTPException):
-                game = move_white_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
-
-        else:
-            # enemy side moving normally should not be allowed
-            with pytest.raises(HTTPException):
-                game = select_white_piece(game=game, row=1, col=1)
-
-            with pytest.raises(HTTPException):
-                game = move_white_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
-
-            # current side moving normally should not be allowed until an enemy piece is sacrificed
-            with pytest.raises(HTTPException):
-                game = select_black_piece(game=game, row=7, col=0)
-            
-            with pytest.raises(HTTPException):
-                game = move_black_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+        _assert_normal_moves_rejected_until_piece_is_surrendered(game, side)
         
         game_on_next_turn = copy.deepcopy(game)
         game_on_next_turn["board_state"][1][1].pop()

@@ -1,4 +1,5 @@
 import copy
+import itertools
 import src.moves as moves
 from mocks.empty_game import empty_game
 
@@ -268,30 +269,28 @@ def test_pawn_interactions_with_neutral_monster():
     ## 6 |__|##|__|##|__|##|__|##|
     ## 7 |##|__|##|__|##|__|##|__|
 
-    for health in [5, 1]:
-        for side in ["white", "black"]:
-            opposite_side = "black" if side == "white" else "white"
-            for boss in ["dragon", "baron_nashor", "board_herald"]:
-                curr_game_state = copy.deepcopy(empty_game)
-                curr_game_state["board_state"][3 if side == 'white' else 4][2] = [{
-                                                                        "type": f"neutral_{boss}",
-                                                                        "health": health
-                                                                    }]
-                curr_game_state["board_state"][2 if side == 'white' else 5][3] = [{
-                                                                        "type": f"{opposite_side}_pawn"
-                                                                    }]
+    for health, side, boss in itertools.product([5, 1], ["white", "black"], ["dragon", "baron_nashor", "board_herald"]):
+        opposite_side = "black" if side == "white" else "white"
+        curr_game_state = copy.deepcopy(empty_game)
+        curr_game_state["board_state"][3 if side == 'white' else 4][2] = [{
+                                                                "type": f"neutral_{boss}",
+                                                                "health": health
+                                                            }]
+        curr_game_state["board_state"][2 if side == 'white' else 5][3] = [{
+                                                                "type": f"{opposite_side}_pawn"
+                                                            }]
 
-                prev_game_state = copy.deepcopy(curr_game_state)
+        prev_game_state = copy.deepcopy(curr_game_state)
 
-                curr_position = [2 if side == 'white' else 5, 3]
+        curr_position = [2 if side == 'white' else 5, 3]
 
-                possible_moves_and_captures = moves.get_moves_for_pawn(curr_game_state, prev_game_state, curr_position)
+        possible_moves_and_captures = moves.get_moves_for_pawn(curr_game_state, prev_game_state, curr_position)
 
-                assert sorted([[3 if side == 'white' else 4, 3], [3 if side == 'white' else 4, 2]]) == sorted(possible_moves_and_captures["possible_moves"])
-                if health != 1:
-                    assert len(possible_moves_and_captures["possible_captures"]) == 0
-                else:
-                    assert [[[3 if side == 'white' else 4, 2], [3 if side == 'white' else 4, 2]]] == possible_moves_and_captures["possible_captures"]
+        assert sorted([[3 if side == 'white' else 4, 3], [3 if side == 'white' else 4, 2]]) == sorted(possible_moves_and_captures["possible_moves"])
+        if health != 1:
+            assert len(possible_moves_and_captures["possible_captures"]) == 0
+        else:
+            assert [[[3 if side == 'white' else 4, 2], [3 if side == 'white' else 4, 2]]] == possible_moves_and_captures["possible_captures"]
 
 
 def test_pawn_starting_position():
@@ -617,6 +616,28 @@ def test_pawn_not_being_allowed_to_move_to_sword_in_stone_square():
             assert sword_in_the_stone_position not in possible_moves_and_captures["possible_moves"]
 
 
+def _assert_pawn_threatening_move(side, king_position):
+    opposite_side = "white" if side == "black" else "black"
+    curr_game_state = copy.deepcopy(empty_game)
+    curr_game_state["board_state"][3][3] = [{"type": f"{side}_pawn"}]
+    if king_position[0] is not None:
+        curr_game_state["board_state"][king_position[0]][king_position[1]] = [{"type": f"{opposite_side}_king"}]
+
+    prev_game_state = copy.deepcopy(curr_game_state)
+
+    curr_position = [3, 3]
+
+    possible_moves_and_captures = moves.get_moves_for_pawn(curr_game_state, prev_game_state, curr_position)
+
+    assert [king_position, king_position] not in possible_moves_and_captures["possible_captures"]
+    assert len(possible_moves_and_captures["possible_captures"]) == 0
+    if king_position[0] is not None:
+        assert [king_position] == possible_moves_and_captures["threatening_move"]
+    else:
+        assert [king_position] not in possible_moves_and_captures["threatening_move"]
+        assert len(possible_moves_and_captures["threatening_move"]) == 0
+
+
 def test_pawn_threatening_move():
     ##    0  1  2  3  4  5  6  7        ##    0  1  2  3  4  5  6  7
     ## 0 |__|##|__|##|__|##|__|##|      ## 0 |__|##|__|##|__|##|__|##|
@@ -639,31 +660,13 @@ def test_pawn_threatening_move():
     ## 7 |##|__|##|__|##|__|##|__|      ## 7 |##|__|##|__|##|__|##|__|
     
     for side in ["white", "black"]:
-        opposite_side = "white" if side == "black" else "black"
         if side == 'white':
             king_positions = [[None, None], [2, 2], [2, 4]]
         else:
             king_positions = [[None, None], [4, 2], [4, 4]]
 
         for king_position in king_positions:
-            curr_game_state = copy.deepcopy(empty_game)
-            curr_game_state["board_state"][3][3] = [{"type": f"{side}_pawn"}]
-            if king_position[0] is not None:
-                curr_game_state["board_state"][king_position[0]][king_position[1]] = [{"type": f"{opposite_side}_king"}]
-
-            prev_game_state = copy.deepcopy(curr_game_state)
-
-            curr_position = [3, 3]
-
-            possible_moves_and_captures = moves.get_moves_for_pawn(curr_game_state, prev_game_state, curr_position)
-
-            assert [king_position, king_position] not in possible_moves_and_captures["possible_captures"]
-            assert len(possible_moves_and_captures["possible_captures"]) == 0
-            if king_position[0] is not None:
-                assert [king_position] == possible_moves_and_captures["threatening_move"]
-            else:
-                assert [king_position] not in possible_moves_and_captures["threatening_move"]
-                assert len(possible_moves_and_captures["threatening_move"]) == 0
+            _assert_pawn_threatening_move(side, king_position)
 
 def test_pawn_forward_capture_when_average_piece_value_is_at_least_two_points_higher():
     ##    0  1  2  3  4  5  6  7

@@ -1,4 +1,5 @@
 import copy
+import itertools
 
 import src.moves as moves
 from mocks.empty_game import empty_game
@@ -115,31 +116,30 @@ def test_king_interactions_with_neutral_monsters():
     ## 6 |__|##|__|##|__|##|__|##|      ## 6 |__|##|__|##|__|##|__|##|
     ## 7 |##|__|##|__|##|__|##|__|      ## 7 |##|__|##|__|##|__|##|__|
     neutral_monster_positions = [[2, 3], [2, 4], [3, 4], [4, 4], [4, 3], [4, 2], [3, 2], [2, 2]]
-    for side in ["white", "black"]:
-        for neutral_monster_position in neutral_monster_positions:
-            for health in [5, 1]:
-                for monster in ["dragon", "baron_nashor", "board_herald"]:
-                    curr_game_state = copy.deepcopy(empty_game)
-                    curr_game_state["board_state"][3][3] = [{"type": f"{side}_king"}]
-                    curr_game_state["board_state"][neutral_monster_position[0]][neutral_monster_position[1]] = [{
-                        "type": f"neutral_{monster}",
-                        "health": health
-                    }]
+    for side, neutral_monster_position, health, monster in itertools.product(
+        ["white", "black"], neutral_monster_positions, [5, 1], ["dragon", "baron_nashor", "board_herald"]
+    ):
+        curr_game_state = copy.deepcopy(empty_game)
+        curr_game_state["board_state"][3][3] = [{"type": f"{side}_king"}]
+        curr_game_state["board_state"][neutral_monster_position[0]][neutral_monster_position[1]] = [{
+            "type": f"neutral_{monster}",
+            "health": health
+        }]
 
-                    prev_game_state = copy.deepcopy(curr_game_state)
+        prev_game_state = copy.deepcopy(curr_game_state)
 
-                    curr_position = [3, 3]
+        curr_position = [3, 3]
                     
-                    possible_moves_and_captures = moves.get_moves_for_king(curr_game_state, prev_game_state, curr_position)
+        possible_moves_and_captures = moves.get_moves_for_king(curr_game_state, prev_game_state, curr_position)
                     
 
-                    if health == 1:
-                        assert neutral_monster_position in possible_moves_and_captures["possible_moves"]
-                        assert [[neutral_monster_position, neutral_monster_position]] == possible_moves_and_captures["possible_captures"]
-                    else:
-                        assert neutral_monster_position not in possible_moves_and_captures["possible_moves"]
-                        assert [neutral_monster_position, neutral_monster_position] not in possible_moves_and_captures["possible_captures"]
-                        assert len(possible_moves_and_captures["possible_captures"]) == 0     
+        if health == 1:
+            assert neutral_monster_position in possible_moves_and_captures["possible_moves"]
+            assert [[neutral_monster_position, neutral_monster_position]] == possible_moves_and_captures["possible_captures"]
+        else:
+            assert neutral_monster_position not in possible_moves_and_captures["possible_moves"]
+            assert [neutral_monster_position, neutral_monster_position] not in possible_moves_and_captures["possible_captures"]
+            assert len(possible_moves_and_captures["possible_captures"]) == 0     
 
 
 def test_king_starting_positions():

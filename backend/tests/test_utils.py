@@ -41,3 +41,20 @@ def select_and_move_white_piece(game, from_row, from_col, to_row, to_col):
 def select_and_move_black_piece(game, from_row, from_col, to_row, to_col):
     game = select_black_piece(game, from_row, from_col)
     return move_black_piece(game, from_row, from_col, to_row, to_col)
+
+def select_piece(game, side, row, col):
+    if side == "white":
+        return select_white_piece(game=game, row=row, col=col)
+    return select_black_piece(game=game, row=row, col=col)
+
+
+def move_piece(game, side, from_row, from_col, to_row, to_col):
+    if side == "white":
+        return move_white_piece(game=game, from_row=from_row, from_col=from_col, to_row=to_row, to_col=to_col)
+    return move_black_piece(game=game, from_row=from_row, from_col=from_col, to_row=to_row, to_col=to_col)
+
+
+def select_and_move_piece(game, side, from_row, from_col, to_row, to_col):
+    if side == "white":
+        return select_and_move_white_piece(game=game, from_row=from_row, from_col=from_col, to_row=to_row, to_col=to_col)
+    return select_and_move_black_piece(game=game, from_row=from_row, from_col=from_col, to_row=to_row, to_col=to_col)

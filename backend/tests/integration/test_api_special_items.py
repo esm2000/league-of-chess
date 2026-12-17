@@ -1,4 +1,5 @@
 import copy
+import itertools
 from fastapi import Response
 
 import src.api as api
@@ -11,26 +12,25 @@ from tests.test_utils import (
 def test_sword_in_the_stone_spawn(game):
     # run a test 25 times and see that the sword in the stone spawns in a suitable location every time
     locations = {}
-    for _ in range(5):
-        for turn in [9, 19, 29, 39, 49]:
-            game = clear_game(game)
-            game_on_next_turn = copy.deepcopy(game)
-            game_on_next_turn["board_state"][3][3] = [{"type": "black_pawn"}]
-            game_on_next_turn["board_state"][3][4] = [{"type": "white_pawn"}]
-            game_on_next_turn["turn_count"] = turn
+    for _, turn in itertools.product(range(5), [9, 19, 29, 39, 49]):
+        game = clear_game(game)
+        game_on_next_turn = copy.deepcopy(game)
+        game_on_next_turn["board_state"][3][3] = [{"type": "black_pawn"}]
+        game_on_next_turn["board_state"][3][4] = [{"type": "white_pawn"}]
+        game_on_next_turn["turn_count"] = turn
 
-            game_state = api.GameStateRequest(**game_on_next_turn)
-            game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
-            
-            game = select_and_move_black_piece(game=game, from_row=3, from_col=3, to_row=4, to_col=3)
+        game_state = api.GameStateRequest(**game_on_next_turn)
+        game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
+        
+        game = select_and_move_black_piece(game=game, from_row=3, from_col=3, to_row=4, to_col=3)
 
-            if tuple(game["sword_in_the_stone_position"]) in locations:
-                locations[tuple(game["sword_in_the_stone_position"])] += 1
-            else:
-                locations[tuple(game["sword_in_the_stone_position"])] = 1
+        if tuple(game["sword_in_the_stone_position"]) in locations:
+            locations[tuple(game["sword_in_the_stone_position"])] += 1
+        else:
+            locations[tuple(game["sword_in_the_stone_position"])] = 1
 
-            assert game["turn_count"] == turn + 1
-            assert game["sword_in_the_stone_position"] is not None
+        assert game["turn_count"] == turn + 1
+        assert game["sword_in_the_stone_position"] is not None
 
     for location in locations:
         assert locations[location] < 13

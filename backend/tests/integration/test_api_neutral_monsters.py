@@ -8,18 +8,22 @@ from src.utils.game_state import clear_game
 from tests.test_utils import (
     select_white_piece, select_black_piece, 
     move_white_piece, move_black_piece, 
-    select_and_move_white_piece, select_and_move_black_piece
+    select_and_move_white_piece, select_and_move_black_piece,
+    move_piece
 )
+
+
+def _validate_dragon_buffs_on_square(pieces, side, expected_buff):
+    for piece in pieces or []:
+        if side in piece.get("type", ""):
+            assert piece.get("dragon_buff", 0) == expected_buff
 
 
 # Helper function to validate dragon buff values on pieces
 def validate_dragon_buffs(game, side, expected_buff, piece_positions):
     for row, col in piece_positions:
         pieces = game["board_state"][row][col]
-        if pieces:
-            for piece in pieces:
-                if side in piece.get("type", ""):
-                    assert piece.get("dragon_buff", 0) == expected_buff
+        _validate_dragon_buffs_on_square(pieces, side, expected_buff)
 
 
 def test_spawn_monsters(game):
@@ -320,10 +324,7 @@ def test_check_by_neutral_monster(game):
 
         # must get out of check
         with pytest.raises(HTTPException):
-            if side == "white":
-                game = move_white_piece(game=game, from_row=5, from_col=7, to_row=5, to_col=6)
-            else:
-                game = move_black_piece(game=game, from_row=5, from_col=7, to_row=5, to_col=6)
+            game = move_piece(game=game, side=side, from_row=5, from_col=7, to_row=5, to_col=6)
 
         if side == "white":
             game = move_white_piece(game=game, from_row=5, from_col=7, to_row=6, to_col=7)
@@ -358,8 +359,7 @@ def test_capture_behavior_when_neutral_and_normal_piece_are_on_same_square(game)
             game = select_and_move_black_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
 
             # a sword in the stone randomly in the way of the pieces can cause a failure
-            if game["sword_in_the_stone_position"] not in [[2, 7], [3, 7], [5, 7], [6, 7]]:
-                conditions_met_for_test = True
+            conditions_met_for_test = game["sword_in_the_stone_position"] not in [[2, 7], [3, 7], [5, 7], [6, 7]]
         
         if test_case == "slay":
             game_on_next_turn = copy.deepcopy(game)
@@ -870,134 +870,149 @@ def test_buff_acquired_from_dragon_slain_stack_5_duration(game):
         validate_dragon_buffs(game, side, 4, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 3), (7, 2)])
 
 
+def _stack_dragon_buff_to_5_and_let_it_expire(game, side):
+    opposite_side = "white" if side == "black" else "black"
+    game = clear_game(game)
+    game_on_next_turn = copy.deepcopy(game)
+
+    game_on_next_turn["board_state"][4][7] = [{"type": "neutral_dragon", "health": 1}]
+
+    game_on_next_turn["board_state"][6][0] = [{"type": f"{side}_pawn", "dragon_buff": 4}]
+    game_on_next_turn["board_state"][6][1] = [{"type": f"{side}_pawn", "dragon_buff": 4}]
+    game_on_next_turn["board_state"][7][3] = [{"type": f"{side}_rook", "dragon_buff": 4}]
+    game_on_next_turn["board_state"][7][1] = [{"type": f"{side}_knight", "dragon_buff": 4}]
+    game_on_next_turn["board_state"][7][4] = [{"type": f"{side}_bishop", "dragon_buff": 4}]
+    game_on_next_turn["board_state"][7][2] = [{"type": f"{side}_king", "dragon_buff": 4}]
+    game_on_next_turn["board_state"][7][0] = [{"type": f"{side}_queen", "dragon_buff": 4}]
+
+    game_on_next_turn["board_state"][0][0] = [{"type": f"{opposite_side}_rook"}]
+    game_on_next_turn["board_state"][0][1] = [{"type": f"{opposite_side}_king"}]
+    game_on_next_turn["board_state"][0][7] = [{"type": f"{opposite_side}_rook"}]
+
+    game_on_next_turn["neutral_buff_log"][side]["dragon"]["stacks"] = 4
+    game_on_next_turn["neutral_buff_log"][side]["dragon"]["turn"] = 32
+
+    game_on_next_turn["turn_count"] = 42 if side == "white" else 41
+
+    game_state = api.GameStateRequest(**game_on_next_turn)
+    game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
+    
+    assert not game["neutral_buff_log"][side]["board_herald"]["active"]
+    assert not game["neutral_buff_log"][side]["baron_nashor"]["active"]
+
+    assert game["neutral_buff_log"][opposite_side]["dragon"]["stacks"] == 0
+    assert game["neutral_buff_log"][opposite_side]["dragon"]["turn"] == 0
+    assert not game["neutral_buff_log"][opposite_side]["board_herald"]["active"]
+    assert not game["neutral_buff_log"][opposite_side]["baron_nashor"]["active"]
+
+    # turn 0
+    if side == "white":
+        game = select_white_piece(game=game, row=7, col=4)
+    else:
+        game = select_black_piece(game=game, row=7, col=4)
+
+    game_on_next_turn = copy.deepcopy(game)
+    game_on_next_turn["board_state"][4][7].append(game_on_next_turn["board_state"][7][4][0])
+    game_on_next_turn["board_state"][7][4] = None
+    game_state = api.GameStateRequest(**game_on_next_turn)
+    game = api.update_game_state(game["id"], game_state, Response(), side == "white")
+
+    assert len(game["board_state"][4][7]) == 1 and game["board_state"][4][7][0].get("type") == f"{side}_bishop"
+
+    assert game["neutral_buff_log"][side]["dragon"]["stacks"] == 5
+    assert game["neutral_buff_log"][side]["dragon"]["turn"] == 43 if side == "white" else 42
+    assert not game["neutral_buff_log"][side]["board_herald"]["active"]
+    assert not game["neutral_buff_log"][side]["baron_nashor"]["active"]
+
+    assert game["neutral_buff_log"][opposite_side]["dragon"]["stacks"] == 0
+    assert game["neutral_buff_log"][opposite_side]["dragon"]["turn"] == 0
+    assert not game["neutral_buff_log"][opposite_side]["board_herald"]["active"]
+    assert not game["neutral_buff_log"][opposite_side]["baron_nashor"]["active"]
+
+    # validate that all pieces have dragon buff of 5
+    validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 3), (7, 2)])
+
+    # validate that enemy pieces don't have any dragon buffs
+    validate_dragon_buffs(game, opposite_side, 0, [(0, 0), (0, 1)])
+    
+    if opposite_side == "black":
+        game = select_and_move_black_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
+    else:
+        game = select_and_move_white_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
+
+    # turn 1
+    if side == "white":
+        game = select_and_move_white_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
+    else:
+        game = select_and_move_black_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
+
+    # validate that all pieces have dragon buff of 5
+    validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 4), (7, 2)])
+
+    if opposite_side == "black":
+        game = select_and_move_black_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
+    else:
+        game = select_and_move_white_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
+
+    # turn 2
+    if side == "white":
+        game = select_and_move_white_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
+    else:
+        game = select_and_move_black_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
+
+    # validate that all pieces have dragon buff of 5
+    validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 3), (7, 2)])
+
+    if opposite_side == "black":
+        game = select_and_move_black_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
+    else:
+        game = select_and_move_white_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
+
+    # turn 3
+    if side == "white":
+        game = select_and_move_white_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
+    else:
+        game = select_and_move_black_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
+
+    # validate that all pieces have dragon buff of 5
+    validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 4), (7, 2)])
+
+    if opposite_side == "black":
+        game = select_and_move_black_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
+    else:
+        game = select_and_move_white_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
+    
+    # turn 4 (expiration)
+    if side == "white":
+        game = select_and_move_white_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
+    else:
+        game = select_and_move_black_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
+
+    # validate that all pieces have dragon buff of 4
+    validate_dragon_buffs(game, side, 4, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 3), (7, 2)])
+
+    return game
+
+
+def _index_of_last_piece_on_side(square, side):
+    piece_index = -1
+    for i in range(len(square)):
+        piece = square[i]
+        if side in piece.get("type"):
+            piece_index = i
+    return piece_index
+
+
 def test_buff_acquired_from_dragon_slain_restack_5_after_expiration(game):
     for side in ["white", "black"]:
         conditions_met_for_test = False
         while not conditions_met_for_test:
             opposite_side = "white" if side == "black" else "black"
-            game = clear_game(game)
-            game_on_next_turn = copy.deepcopy(game)
+            game = _stack_dragon_buff_to_5_and_let_it_expire(game, side)
 
-            game_on_next_turn["board_state"][4][7] = [{"type": "neutral_dragon", "health": 1}]
-
-            game_on_next_turn["board_state"][6][0] = [{"type": f"{side}_pawn", "dragon_buff": 4}]
-            game_on_next_turn["board_state"][6][1] = [{"type": f"{side}_pawn", "dragon_buff": 4}]
-            game_on_next_turn["board_state"][7][3] = [{"type": f"{side}_rook", "dragon_buff": 4}]
-            game_on_next_turn["board_state"][7][1] = [{"type": f"{side}_knight", "dragon_buff": 4}]
-            game_on_next_turn["board_state"][7][4] = [{"type": f"{side}_bishop", "dragon_buff": 4}]
-            game_on_next_turn["board_state"][7][2] = [{"type": f"{side}_king", "dragon_buff": 4}]
-            game_on_next_turn["board_state"][7][0] = [{"type": f"{side}_queen", "dragon_buff": 4}]
-
-            game_on_next_turn["board_state"][0][0] = [{"type": f"{opposite_side}_rook"}]
-            game_on_next_turn["board_state"][0][1] = [{"type": f"{opposite_side}_king"}]
-            game_on_next_turn["board_state"][0][7] = [{"type": f"{opposite_side}_rook"}]
-
-            game_on_next_turn["neutral_buff_log"][side]["dragon"]["stacks"] = 4
-            game_on_next_turn["neutral_buff_log"][side]["dragon"]["turn"] = 32
-
-            game_on_next_turn["turn_count"] = 42 if side == "white" else 41
-
-            game_state = api.GameStateRequest(**game_on_next_turn)
-            game = api.update_game_state_no_restrictions(game["id"], game_state, Response())
-            
-            assert not game["neutral_buff_log"][side]["board_herald"]["active"]
-            assert not game["neutral_buff_log"][side]["baron_nashor"]["active"]
-
-            assert game["neutral_buff_log"][opposite_side]["dragon"]["stacks"] == 0
-            assert game["neutral_buff_log"][opposite_side]["dragon"]["turn"] == 0
-            assert not game["neutral_buff_log"][opposite_side]["board_herald"]["active"]
-            assert not game["neutral_buff_log"][opposite_side]["baron_nashor"]["active"]
-
-            # turn 0
-            if side == "white":
-                game = select_white_piece(game=game, row=7, col=4)
-            else:
-                game = select_black_piece(game=game, row=7, col=4)
-
-            game_on_next_turn = copy.deepcopy(game)
-            game_on_next_turn["board_state"][4][7].append(game_on_next_turn["board_state"][7][4][0])
-            game_on_next_turn["board_state"][7][4] = None
-            game_state = api.GameStateRequest(**game_on_next_turn)
-            game = api.update_game_state(game["id"], game_state, Response(), side == "white")
-
-            assert len(game["board_state"][4][7]) == 1 and game["board_state"][4][7][0].get("type") == f"{side}_bishop"
-
-            assert game["neutral_buff_log"][side]["dragon"]["stacks"] == 5
-            assert game["neutral_buff_log"][side]["dragon"]["turn"] == 43 if side == "white" else 42
-            assert not game["neutral_buff_log"][side]["board_herald"]["active"]
-            assert not game["neutral_buff_log"][side]["baron_nashor"]["active"]
-
-            assert game["neutral_buff_log"][opposite_side]["dragon"]["stacks"] == 0
-            assert game["neutral_buff_log"][opposite_side]["dragon"]["turn"] == 0
-            assert not game["neutral_buff_log"][opposite_side]["board_herald"]["active"]
-            assert not game["neutral_buff_log"][opposite_side]["baron_nashor"]["active"]
-
-            # validate that all pieces have dragon buff of 5
-            validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 3), (7, 2)])
-
-            # validate that enemy pieces don't have any dragon buffs
-            validate_dragon_buffs(game, opposite_side, 0, [(0, 0), (0, 1)])
-            
-            if opposite_side == "black":
-                game = select_and_move_black_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
-            else:
-                game = select_and_move_white_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
-
-            # turn 1
-            if side == "white":
-                game = select_and_move_white_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
-            else:
-                game = select_and_move_black_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
-
-            # validate that all pieces have dragon buff of 5
-            validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 4), (7, 2)])
-
-            if opposite_side == "black":
-                game = select_and_move_black_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
-            else:
-                game = select_and_move_white_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
-
-            # turn 2
-            if side == "white":
-                game = select_and_move_white_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
-            else:
-                game = select_and_move_black_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
-
-            # validate that all pieces have dragon buff of 5
-            validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 3), (7, 2)])
-
-            if opposite_side == "black":
-                game = select_and_move_black_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
-            else:
-                game = select_and_move_white_piece(game=game, from_row=0, from_col=1, to_row=1, to_col=1)
-
-            # turn 3
-            if side == "white":
-                game = select_and_move_white_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
-            else:
-                game = select_and_move_black_piece(game=game, from_row=7, from_col=3, to_row=7, to_col=4)
-
-            # validate that all pieces have dragon buff of 5
-            validate_dragon_buffs(game, side, 5, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 4), (7, 2)])
-
-            if opposite_side == "black":
-                game = select_and_move_black_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
-            else:
-                game = select_and_move_white_piece(game=game, from_row=1, from_col=1, to_row=0, to_col=1)
-            
-            # turn 4 (expiration)
-            if side == "white":
-                game = select_and_move_white_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
-            else:
-                game = select_and_move_black_piece(game=game, from_row=7, from_col=4, to_row=7, to_col=3)
-
-            # validate that all pieces have dragon buff of 4
-            validate_dragon_buffs(game, side, 4, [(6, 0), (6, 1), (7, 0), (7, 1), (4, 7), (7, 3), (7, 2)])
-            
             # a sword in the stone randomly in the way of the pieces can cause a failure
             # second phase moves pieces along col 7: rook [7,3]->[7,7], enemy rook [0,7]->[3,7]
-            if game["sword_in_the_stone_position"] not in [[7, 4], [7, 5], [7, 6], [7, 7], [6, 7], [5, 7], [3, 7], [2, 7], [1, 7]]:
-                conditions_met_for_test = True
+            conditions_met_for_test = game["sword_in_the_stone_position"] not in [[7, 4], [7, 5], [7, 6], [7, 7], [6, 7], [5, 7], [3, 7], [2, 7], [1, 7]]
 
         # position pieces to slay dragon again
         if opposite_side == "white":
@@ -1041,12 +1056,8 @@ def test_buff_acquired_from_dragon_slain_restack_5_after_expiration(game):
         else:
             game = select_black_piece(game=game, row=4, col=7)
 
-        piece_index = -1
         square = game["board_state"][4][7] or []
-        for i in range(len(square)):
-            piece = square[i]
-            if side in piece.get("type"):
-                piece_index = i
+        piece_index = _index_of_last_piece_on_side(square, side)
         
         game_on_next_turn = copy.deepcopy(game)
         piece = game_on_next_turn["board_state"][4][7].pop(piece_index)

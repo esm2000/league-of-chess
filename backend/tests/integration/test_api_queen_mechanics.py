@@ -260,6 +260,31 @@ def test_queen_turn_reset_limitations(game):
 
 
 
+def _assert_stunned_side_is_skipped_and_move_king(game, side):
+    if side == "white":
+        with pytest.raises(HTTPException):
+            game = select_black_piece(game=game, row=1, col=1)
+
+        with pytest.raises(HTTPException):
+            game = move_black_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
+
+        game = select_and_move_white_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+
+        assert game["turn_count"] == 3
+    else:
+        with pytest.raises(HTTPException):
+            game = select_white_piece(game=game, row=1, col=1)
+
+        with pytest.raises(HTTPException):
+            game = move_white_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
+
+        game = select_and_move_black_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
+
+        assert game["turn_count"] == 4
+
+    return game
+
+
 def test_skip_one_turn_if_all_non_king_pieces_are_stunned(game):
     # test that when all non-king pieces are stunned that a turn is skipped (with turn check enabled)
     for side in ["white"]:
@@ -300,26 +325,7 @@ def test_skip_one_turn_if_all_non_king_pieces_are_stunned(game):
         assert not game["black_defeat"]
         
         
-        if side == "white":
-            with pytest.raises(HTTPException):
-                game = select_black_piece(game=game, row=1, col=1)
-
-            with pytest.raises(HTTPException):
-                game = move_black_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
-
-            game = select_and_move_white_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
-
-            assert game["turn_count"] == 3
-        else:
-            with pytest.raises(HTTPException):
-                game = select_white_piece(game=game, row=1, col=1)
-
-            with pytest.raises(HTTPException):
-                game = move_white_piece(game=game, from_row=1, from_col=1, to_row=2, to_col=1)
-
-            game = select_and_move_black_piece(game=game, from_row=7, from_col=0, to_row=6, to_col=0)
-
-            assert game["turn_count"] == 4
+        game = _assert_stunned_side_is_skipped_and_move_king(game, side)
 
         assert not game["board_state"][0][0][0].get("is_stunned", False)
         assert not game["board_state"][0][1][0].get("is_stunned", False)
