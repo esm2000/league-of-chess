@@ -143,6 +143,7 @@ Queens have long been a strong piece and because of the dynamic gameplay they of
 
 * If a Queen moves but does not capture an enemy piece, it stuns all enemy pieces adjacent to it for 1 turn.
 * Additionally, Queens now reset on kills and assists. If a Queen captures a piece and is not in danger of being capture herself afterward, she gains the ability to move or capture again. Assists are defined as being able to capture a piece, but allowing another unit to last hit it instead.
+* A stunned Queen cannot move, so she does not get a reset from an assist while she is stunned.
 
 #### Kings
 We felt Kings were not making a big enough impact and were boring and uninteresting to play, so we are adding minigames to them.
