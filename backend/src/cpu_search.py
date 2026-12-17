@@ -158,8 +158,8 @@ def apply_action(game_state: GameState, action: dict, side: str) -> Optional[Gam
     """Return the state after `side` takes one action, or None if the pipeline rejects it.
 
     The input state is not modified. Besides running the pipeline, this records the
-    move and sword pickup as finalize_game_state would, because later steps (bishop
-    debuff captures) read latest_movement.
+    move, queen selection and sword pickup as finalize_game_state would, because later
+    steps (bishop debuff captures, queen resets) read them.
     """
     old_state = _copy_state(game_state)
     new_state = _copy_state(game_state)
@@ -182,6 +182,10 @@ def apply_action(game_state: GameState, action: dict, side: str) -> Optional[Gam
         return None
 
     utils.record_moved_pieces_this_turn(result, moved_pieces)
+    if result.get("queen_reset"):
+        # As in finalize_game_state: a queen reset puts the queen in play, which the
+        # pipeline requires before it accepts any further step this turn.
+        utils.set_queen_as_position_in_play(old_state, result)
     utils.exhaust_sword_in_the_stone(result, moved_pieces)
     old_state.pop("previous_state", None)
     result["previous_state"] = old_state

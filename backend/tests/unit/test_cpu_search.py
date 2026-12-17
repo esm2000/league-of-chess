@@ -346,3 +346,25 @@ def test_unstunned_queen_still_gets_assist_reset():
     assert result["queen_reset"] is True
     assert result["queen_reset_type"] == "assist"
     assert get_side_to_move(result) == "black"
+
+
+def test_bishop_debuff_resolves_during_queen_assist_reset():
+    """A capture that grants a queen assist reset and a third debuff stack must still resolve the debuff."""
+    game = _make_game()
+    game["board_state"][4][7] = [{"type": "black_queen"}]
+    game["board_state"][2][4] = [{"type": "black_bishop", "energize_stacks": 0}]
+    game["board_state"][4][6] = [{"type": "white_knight"}]
+    game["board_state"][6][4] = [{"type": "white_rook", "bishop_debuff": 2}]
+    game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
+    _finish(game)
+
+    capture = {"type": "capture", "from_pos": [2, 4], "to_pos": [4, 6], "capture_at": [4, 6]}
+    result = apply_action(game, capture, "black")
+
+    assert result["queen_reset"] is True
+    assert result["board_state"][6][4][0]["bishop_debuff"] == 3
+    assert result["position_in_play"] == [4, 7]
+
+    resolved = resolve_forced_steps(result)
+    assert resolved["board_state"][6][4] is None
+    assert "white_rook" in resolved["captured_pieces"]["black"]
