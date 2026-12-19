@@ -179,6 +179,58 @@ def test_moves_piece_out_of_monster_zone_before_it_dies():
     assert abs(to_row - 4) > 1 or abs(to_col - 7) > 1
 
 
+def _make_dragon_hunt_game(turn_count, health, knight):
+    """Quiet position where a black knight is the only piece able to fight the dragon."""
+    game = _make_game(turn_count=turn_count)
+    game["board_state"][4][7] = [
+        {"type": "neutral_dragon", "health": health, "turn_spawned": 40}
+    ]
+    game["board_state"][3][3] = [{"type": "black_pawn", "pawn_buff": 0}]
+    game["board_state"][4][3] = [{"type": "white_pawn", "pawn_buff": 0}]
+    game["board_state"][knight["row"]][knight["col"]] = [
+        {"type": "black_knight", **knight.get("fields", {})}
+    ]
+    return game
+
+
+def _distance_to_dragon(position):
+    return max(abs(position[0] - 4), abs(position[1] - 7))
+
+
+def test_attacks_monster_when_nothing_better_to_do():
+    game = _make_dragon_hunt_game(41, health=5, knight={"row": 2, "col": 5})
+    _finish(game)
+
+    action = choose_action(game, time_limit=TIME_LIMIT)
+
+    assert action["from_pos"] == [2, 5]
+    assert _distance_to_dragon(action["to_pos"]) <= 1
+
+
+def test_backs_off_after_hitting_monster_but_stays_in_reach():
+    """The knight must leave the zone before its mark fires, yet stay a move away from it."""
+    knight = {"row": 4, "col": 6, "fields": {"neutral_kill_mark": 44}}
+    game = _make_dragon_hunt_game(43, health=4, knight=knight)
+    game["neutral_attack_log"] = {"neutral_dragon": {"turn": 42}}
+    _finish(game)
+
+    action = choose_action(game, time_limit=TIME_LIMIT)
+
+    assert action["from_pos"] == [4, 6]
+    assert 2 <= _distance_to_dragon(action["to_pos"]) <= 3
+
+
+def test_returns_to_hit_damaged_monster_again():
+    game = _make_dragon_hunt_game(45, health=4, knight={"row": 2, "col": 5})
+    game["neutral_attack_log"] = {"neutral_dragon": {"turn": 42}}
+    _finish(game)
+
+    action = choose_action(game, time_limit=TIME_LIMIT)
+
+    assert action["from_pos"] == [2, 5]
+    assert _distance_to_dragon(action["to_pos"]) <= 1
+
+
 def test_buffed_pawn_moves_are_searched():
     """Dragon-buffed pawns reach two squares, including a two-square diagonal capture."""
     game = _make_game()
@@ -234,6 +286,41 @@ def test_respects_time_limit_and_still_returns_a_legal_move():
     assert action is not None
     assert apply_action(game, action, "black") is not None
     assert elapsed < 2.0
+
+
+def test_single_legal_action_is_played_without_searching(monkeypatch):
+    game = _make_game()
+    game["board_state"][1][0] = [{"type": "black_pawn", "pawn_buff": 0}]
+    game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
+    _finish(game)
+    only_action = get_board_actions(game, "black")[0]
+    monkeypatch.setattr(cpu_search, "get_board_actions", lambda *args: [only_action])
+    monkeypatch.setattr(cpu_search, "get_purchase_actions", lambda *args: [])
+
+    started = time.monotonic()
+    action = choose_action(game, time_limit=30)
+
+    assert action == only_action
+    assert time.monotonic() - started < 1
+
+
+def test_deeper_pass_is_skipped_when_too_little_time_is_left(monkeypatch):
+    """With a huge cost factor no second pass fits, so the search stops after depth 1."""
+    monkeypatch.setattr(cpu_search, "NEXT_DEPTH_COST_FACTOR", 1_000_000)
+    game = _make_game()
+    game["board_state"][1][0] = [{"type": "black_pawn", "pawn_buff": 0}]
+    game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
+    _finish(game)
+    searcher = cpu_search._Searcher("black", time.monotonic() + 30)
+
+    started = time.monotonic()
+    candidates, completed_depth = cpu_search._search_root(
+        game, "black", searcher, cpu_search.MAX_SEARCH_DEPTH, None
+    )
+
+    assert candidates
+    assert completed_depth == 1
+    assert time.monotonic() - started < 5
 
 
 def test_returns_none_when_no_legal_action():

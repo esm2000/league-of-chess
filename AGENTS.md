@@ -75,7 +75,8 @@ docker compose up mongo
 
 ### CPU Player
 - Black is played by a background CPU (`src/cpu_player.py`). Difficulty is stored on the game as `cpu_difficulty` at creation and cannot be changed by a later PUT.
-- `easy` = random legal move; `hard` = `cpu_search.choose_action()` (evaluation in `cpu_eval.py`, about 5 s per move); `medium` = coin flip between the two each turn.
+- `easy` = random legal move. The algorithm is `cpu_search.choose_action()` (evaluation in `cpu_eval.py`, at most 2 s per move). Each turn `medium` plays the algorithm's move 50% of the time and `hard` 75% of the time, otherwise a random move (`ALGORITHM_PROBABILITY` in `cpu_player.py`).
+- The algorithm treats neutral monsters as a priority: it hits them, backs out before the kill mark fires and comes back. Tune this through the monster constants in `cpu_eval.py`.
 - The search runs the real pipeline via `simulate_game_update`, so rule changes are picked up automatically; tune play through the constants at the top of `cpu_eval.py`.
 - Stop the dev backend (or set `CPU_PLAYER_ENABLED=false`) when running integration tests against the same database, otherwise its CPU loop can claim test games.
 
@@ -121,4 +122,4 @@ Update AGENTS.md in the same commit when changing conventions, workflow, or tech
 
 **AGENTS.md is the single source:** `CLAUDE.md` (Claude) and `GEMINI.md` (Gemini) are symlinks to it, so edit only AGENTS.md. When updating the roadmap, apply changes to `README.md` as well.
 
-Last Updated: 2026-12-16
+Last Updated: 2026-12-18

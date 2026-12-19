@@ -185,6 +185,7 @@ def test_client_cannot_change_difficulty_mid_game(hard_game):
 
 def test_hard_cpu_completes_a_move(hard_game, monkeypatch):
     """process_game on a hard game searches and plays a legal black move."""
+    monkeypatch.setattr(cpu_player, "_should_use_algorithm", lambda difficulty: True)
     monkeypatch.setattr(cpu_player, "HARD_THINK_SECONDS", 0.5)
     monkeypatch.setattr(cpu_player, "CPU_MOVE_DELAY_SECONDS", 0)
     game = select_and_move_white_piece(hard_game, 6, 4, 4, 4)
@@ -199,6 +200,7 @@ def test_hard_cpu_completes_a_move(hard_game, monkeypatch):
 
 
 def test_hard_cpu_takes_hanging_queen(hard_game, monkeypatch):
+    monkeypatch.setattr(cpu_player, "_should_use_algorithm", lambda difficulty: True)
     monkeypatch.setattr(cpu_player, "HARD_THINK_SECONDS", 1.0)
     monkeypatch.setattr(cpu_player, "CPU_MOVE_DELAY_SECONDS", 0)
     game = clear_game(hard_game)
@@ -224,6 +226,9 @@ def test_hard_cpu_takes_hanging_queen(hard_game, monkeypatch):
 @pytest.mark.parametrize("difficulty", ["easy", "hard"])
 def test_cpu_resolves_full_bishop_debuff_instead_of_stalling(difficulty, monkeypatch):
     """With a white piece at 3 bishop debuff stacks, the CPU must capture or spare it."""
+    monkeypatch.setattr(
+        cpu_player, "_should_use_algorithm", lambda difficulty: difficulty == "hard"
+    )
     monkeypatch.setattr(cpu_player, "CPU_MOVE_DELAY_SECONDS", 0)
     game = api.create_game(api.CreateGameRequest(cpu_difficulty=difficulty))
     try:

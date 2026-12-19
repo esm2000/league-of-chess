@@ -22,18 +22,25 @@ from src.utils.board_analysis import get_piece_value
 from src.utils.check_checkmate import trim_king_moves
 
 
-CPU_POLL_INTERVAL_SECONDS = 1.5
+CPU_POLL_INTERVAL_SECONDS = 0.5
 CPU_LEASE_TIMEOUT_SECONDS = 30
 CPU_SIDE = "black"
 OPPONENT_SIDE = "white"
 DIFFICULTY_EASY = "easy"
 DIFFICULTY_MEDIUM = "medium"
 DIFFICULTY_HARD = "hard"
-MEDIUM_ALGORITHM_PROBABILITY = 0.5
-HARD_THINK_SECONDS = 5
+# Chance each turn that the CPU plays the search's move instead of a random one.
+ALGORITHM_PROBABILITY = {
+    DIFFICULTY_EASY: 0.0,
+    DIFFICULTY_MEDIUM: 0.5,
+    DIFFICULTY_HARD: 0.75,
+}
+HARD_THINK_SECONDS = 2
 PROMOTION_PIECES = ["queen", "rook", "bishop", "knight"]
 ALGORITHM_PROMOTION_PIECE = "queen"
-CPU_MOVE_DELAY_SECONDS = 0.75
+# Must stay longer than the frontend's polling interval (GAME_STATE_POLL_INTERVAL_MS in
+# GameStateContext.js), or the browser can miss the CPU's piece selection.
+CPU_MOVE_DELAY_SECONDS = 1.0
 PURCHASABLE_PIECES = {"pawn": 2, "knight": 6, "bishop": 6, "rook": 10}
 MAX_CLAIMS_PER_POLL = 8
 MAX_CPU_WORKERS = 4
@@ -55,20 +62,27 @@ def _square_has_piece_type(square, piece_type: str) -> bool:
     return False
 
 
+def _is_neutral(piece) -> bool:
+    return "neutral" in piece.get("type", "")
+
+
 def _place_piece_on_square(board, from_pos, to_pos):
-    """Move piece from one square to another, preserving neutral monsters on the target.
+    """Move piece from one square to another, leaving neutral monsters where they are.
 
     Non-neutral occupants on the target square are replaced; neutrals are kept and
-    stacked with the arriving piece.  This handles empty squares, pure-monster squares,
-    and mixed (enemy + monster) squares correctly.
+    stacked with the arriving piece.  A monster sharing the starting square stays
+    behind.  This handles empty squares, pure-monster squares, and mixed
+    (piece + monster) squares correctly.
     """
     from_r, from_c = from_pos
     to_r, to_c = to_pos
     target = board[to_r][to_c] or []
-    moving = board[from_r][from_c] or []
-    neutrals = [p for p in target if "neutral" in p.get("type", "")]
-    board[to_r][to_c] = neutrals + moving if neutrals else moving
-    board[from_r][from_c] = None
+    source = board[from_r][from_c] or []
+    moving = [piece for piece in source if not _is_neutral(piece)]
+    staying = [piece for piece in source if _is_neutral(piece)]
+    neutrals = [piece for piece in target if _is_neutral(piece)]
+    board[to_r][to_c] = neutrals + moving
+    board[from_r][from_c] = staying or None
 
 
 def build_purchased_piece(piece_type: str) -> dict:
@@ -506,12 +520,8 @@ def _apply_pawn_promotion(
 
 
 def _should_use_algorithm(difficulty: str) -> bool:
-    """Easy never uses the search, hard always does, medium flips a coin each turn."""
-    if difficulty == DIFFICULTY_HARD:
-        return True
-    if difficulty == DIFFICULTY_MEDIUM:
-        return random.random() < MEDIUM_ALGORITHM_PROBABILITY
-    return False
+    """Decide each turn between the search and a random move, by difficulty."""
+    return random.random() < ALGORITHM_PROBABILITY.get(difficulty, 0.0)
 
 
 def _choose_random_move(game_state: GameState) -> Optional[dict]:

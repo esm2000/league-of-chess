@@ -23,7 +23,10 @@ from src.log import logger, suppress_logging
 from src.types import GameState
 from src.utils.game_update_pipeline import simulate_game_update
 
-DEFAULT_TIME_LIMIT_SECONDS = 5.0
+DEFAULT_TIME_LIMIT_SECONDS = 2.0
+# A deeper pass costs several times the previous one. Skip it unless at least this
+# multiple of the previous pass's duration is left, since it would not get far.
+NEXT_DEPTH_COST_FACTOR = 2.0
 MAX_SEARCH_DEPTH = 4
 QUIESCENCE_DEPTH = 2
 MAX_FORCED_STEPS = 4
@@ -497,11 +500,16 @@ def _search_root(
             }
         )
 
-    if not candidates:
-        return [], 0
+    # Nothing to compare when there is no move or only one.
+    if len(candidates) < 2:
+        return candidates, 0
 
     completed_depth = 0
+    depth_duration = 0.0
     for depth in range(1, max_depth + 1):
+        depth_started = time.monotonic()
+        if depth_started + depth_duration * NEXT_DEPTH_COST_FACTOR > searcher.deadline:
+            break
         candidates.sort(key=lambda candidate: -candidate["score"])
         scores = []
         try:
@@ -514,6 +522,7 @@ def _search_root(
         for candidate, score in zip(candidates, scores):
             candidate["score"] = score
         completed_depth = depth
+        depth_duration = time.monotonic() - depth_started
         if max(scores) >= MATE_SCORE - max_depth - QUIESCENCE_DEPTH - 1:
             break
 
