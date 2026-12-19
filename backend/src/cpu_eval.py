@@ -247,13 +247,17 @@ def _can_escape_kill_mark(piece: Piece, side: str, turn_count: int) -> bool:
 def _can_leave_zone(piece: Piece, side: str, row: int, center: list) -> bool:
     """Whether the piece is able to step out of a monster's zone.
 
-    Pawns only move forward, so one inside a zone gets out only from the zone's far
-    row. Other pieces are assumed to have a way out.
+    Pawns only move forward, one square at a time or two with a dragon stack, so one
+    inside a zone gets out only if that reaches past the zone's far row. Other pieces
+    are assumed to have a way out.
     """
     if "pawn" not in piece["type"]:
         return True
-    exit_row = center[0] + (1 if side == "black" else -1)
-    return row == exit_row
+    forward = 1 if side == "black" else -1
+    first_row_outside = center[0] + 2 * forward
+    steps_needed = (first_row_outside - row) * forward
+    pawn_range = 2 if piece.get("dragon_buff", 0) >= 1 else 1
+    return steps_needed <= pawn_range
 
 
 def _is_doomed_in_zone(

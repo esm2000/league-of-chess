@@ -195,6 +195,29 @@ def test_pawn_that_cannot_leave_monster_zone_counts_as_lost():
     assert abs(with_exit - evaluate(game, "black")) < 50
 
 
+def test_dragon_buffed_pawn_can_leave_monster_zone_from_its_middle_row():
+    """A dragon stack lets pawns move two squares, enough to clear the zone from the middle row."""
+
+    def score_with_pawn(pawn):
+        game = _make_dragon_game(health=5)
+        game["board_state"][4][6] = [{"type": "black_pawn", "pawn_buff": 0, **pawn}]
+        return evaluate(game, "black")
+
+    stuck = score_with_pawn({"neutral_kill_mark": 43})
+    can_leave = score_with_pawn({"neutral_kill_mark": 43, "dragon_buff": 1})
+    assert can_leave - stuck > 50
+
+    # Two squares are still not enough from the zone's near row
+    def score_on_near_row(pawn):
+        game = _make_dragon_game(health=5)
+        game["board_state"][3][6] = [{"type": "black_pawn", "pawn_buff": 0, **pawn}]
+        return evaluate(game, "black")
+
+    assert score_on_near_row(
+        {"neutral_kill_mark": 43, "dragon_buff": 1}
+    ) == score_on_near_row({"neutral_kill_mark": 43})
+
+
 def test_statuses_lower_piece_value():
     game = _with_pawns(_make_game())
     game["board_state"][2][3] = [{"type": "black_knight"}]
