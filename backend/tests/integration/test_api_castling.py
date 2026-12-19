@@ -259,6 +259,37 @@ def test_castle_is_accepted_when_client_already_marks_it_in_castle_log(game):
     assert not game["castle_log"]["white"]["has_right_rook_moved"]
 
 
+def test_client_cannot_clear_castle_log_to_castle_after_king_has_moved(game):
+    """The stored castle log decides, whatever flags the client sends."""
+    game = clear_game(game)
+    game_state = copy.deepcopy(game)
+    game_state["board_state"][7][4] = [{"type": "white_king"}]
+    game_state["board_state"][7][0] = [{"type": "white_rook"}]
+    game_state["board_state"][0][4] = [{"type": "black_king"}]
+    game_state["board_state"][1][7] = [{"type": "black_pawn", "pawn_buff": 0}]
+    game_state["board_state"][6][7] = [{"type": "white_pawn", "pawn_buff": 0}]
+    game_state["castle_log"]["white"]["has_king_moved"] = True
+    game = api.update_game_state_no_restrictions(
+        game["id"], api.GameStateRequest(**game_state), Response()
+    )
+
+    game_on_next_turn = copy.deepcopy(game)
+    game_on_next_turn["board_state"][7][2] = game_on_next_turn["board_state"][7][4]
+    game_on_next_turn["board_state"][7][4] = None
+    game_on_next_turn["board_state"][7][3] = game_on_next_turn["board_state"][7][0]
+    game_on_next_turn["board_state"][7][0] = None
+    game_on_next_turn["castle_log"]["white"]["has_king_moved"] = False
+
+    with pytest.raises(HTTPException):
+        api.update_game_state(
+            game["id"], api.GameStateRequest(**game_on_next_turn), Response()
+        )
+
+    stored = api.retrieve_game_state(game["id"], Response())
+    assert stored["board_state"][7][4][0]["type"] == "white_king"
+    assert stored["castle_log"]["white"]["has_king_moved"]
+
+
 def test_right_castles(game):
     # clear spaces in between right rooks and kings
     game = clear_game(game)

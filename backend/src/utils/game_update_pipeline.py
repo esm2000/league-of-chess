@@ -145,8 +145,10 @@ def validate_moves_and_pieces(
 ) -> tuple[bool, GoldSpent]:
     """Run all move/piece validators and return (is_valid, gold_spent)."""
     # The castle log is server-side state: start from the stored log, not the client's
-    # copy, which may already mark this turn's castle as done.
-    new_game_state["castle_log"] = copy.deepcopy(old_game_state["castle_log"])
+    # copy, which may already mark this turn's castle as done. A game stored without
+    # a log keeps the client's copy rather than failing.
+    if "castle_log" in old_game_state:
+        new_game_state["castle_log"] = copy.deepcopy(old_game_state["castle_log"])
 
     # Core move validation
     is_valid_game_state = utils.check_to_see_if_more_than_one_piece_has_moved(
