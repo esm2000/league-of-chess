@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import datetime
 from typing import Callable, TYPE_CHECKING
 
@@ -143,6 +144,10 @@ def validate_moves_and_pieces(
     is_valid_game_state: bool,
 ) -> tuple[bool, GoldSpent]:
     """Run all move/piece validators and return (is_valid, gold_spent)."""
+    # The castle log is server-side state: start from the stored log, not the client's
+    # copy, which may already mark this turn's castle as done.
+    new_game_state["castle_log"] = copy.deepcopy(old_game_state["castle_log"])
+
     # Core move validation
     is_valid_game_state = utils.check_to_see_if_more_than_one_piece_has_moved(
         old_game_state,
