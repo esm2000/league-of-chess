@@ -129,7 +129,7 @@ def test_pawn_forward_capture_available_when_capture_point_advantage_is_at_least
 ):
     # reassign_pawn_buffs runs before determine_possible_moves in the pipeline,
     # so board composition must produce the right advantage (not explicit pawn_buff)
-    # white avg = (0+9+1)/3 = 3.33, black avg = (0+1)/2 = 0.5 → advantage = 2.83 → pawn_buff = 2.83
+    # white avg = (0+9+1)/3 = 3.33, black avg = (0+1)/2 = 0.5 → advantage = 2.83 → pawn_buff level 1
     for side in ["white", "black"]:
         opposite_side = "white" if side == "black" else "black"
 

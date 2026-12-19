@@ -79,6 +79,8 @@ def _place_pieces_for_pawn_buff_case(game_on_next_turn, side, extra_pieces):
         game_on_next_turn["board_state"][6][3] = [{"type": "white_pawn"}]
         if extra_pieces == "rook":
             game_on_next_turn["board_state"][7][0] = [{"type": "white_rook"}]
+        elif extra_pieces == "queen":
+            game_on_next_turn["board_state"][7][0] = [{"type": "white_queen"}]
         else:
             game_on_next_turn["board_state"][7][0] = [{"type": "white_queen"}]
             game_on_next_turn["board_state"][7][1] = [{"type": "white_queen"}]
@@ -89,6 +91,8 @@ def _place_pieces_for_pawn_buff_case(game_on_next_turn, side, extra_pieces):
         game_on_next_turn["board_state"][1][3] = [{"type": "black_pawn"}]
         if extra_pieces == "rook":
             game_on_next_turn["board_state"][0][7] = [{"type": "black_rook"}]
+        elif extra_pieces == "queen":
+            game_on_next_turn["board_state"][0][7] = [{"type": "black_queen"}]
         else:
             game_on_next_turn["board_state"][0][7] = [{"type": "black_queen"}]
             game_on_next_turn["board_state"][0][6] = [{"type": "black_queen"}]
@@ -122,12 +126,15 @@ def test_pawn_buff_assigned_to_winning_side_pawns_based_on_capture_point_advanta
 ):
     test_cases = [
         # (extra_pieces, expected_pawn_buff)
-        # Normal: side has king + rook + pawn, opposite has king + pawn
-        # side avg = (0+5+1)/3 = 2.0, opposite avg = (0+1)/2 = 0.5, advantage = 1.5
-        ("rook", 1.5),
-        # Cap at 3: side has king + 2 queens + pawn, opposite has king + pawn
-        # side avg = (0+9+9+1)/4 = 4.75, opposite avg = (0+1)/2 = 0.5, advantage = 4.25 → capped to 3
-        ("two_queens", 3),
+        # No buff: side has king + rook + pawn, opposite has king + pawn
+        # side avg = (0+5+1)/3 = 2.0, opposite avg = (0+1)/2 = 0.5, advantage = 1.5 → level 0
+        ("rook", 0),
+        # Level 1: side has king + queen + pawn, opposite has king + pawn
+        # side avg = (0+9+1)/3 = 3.33, opposite avg = 0.5, advantage = 2.83 → level 1
+        ("queen", 1),
+        # Level 2: side has king + 2 queens + pawn, opposite has king + pawn
+        # side avg = (0+9+9+1)/4 = 4.75, opposite avg = 0.5, advantage = 4.25 → level 2
+        ("two_queens", 2),
     ]
 
     for side, (extra_pieces, expected_pawn_buff) in itertools.product(

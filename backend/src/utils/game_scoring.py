@@ -8,6 +8,11 @@ from src.types import GameState, GoldSpent
 from .board_analysis import get_piece_value
 
 
+# Average piece value advantage needed for each pawn buff level.
+PAWN_FORWARD_CAPTURE_ADVANTAGE = 2
+PAWN_IMMUNITY_ADVANTAGE = 3
+
+
 def _get_player_side(piece_type: str) -> str | None:
     """Return the first of "white" / "black" named in piece_type, or None for other pieces."""
     for side in ["white", "black"]:
@@ -76,15 +81,26 @@ def update_capture_point_advantage(new_game_state: GameState) -> None:
         ]
 
 
+def get_pawn_buff_level(capture_point_advantage: float) -> int:
+    """Turn an average piece value advantage into a pawn buff level.
+
+    Level 1 (advantage of at least 2): pawns also capture enemy pawns straight ahead.
+    Level 2 (advantage of at least 3): pawns can no longer be captured by enemy pawns.
+    """
+    if capture_point_advantage >= PAWN_IMMUNITY_ADVANTAGE:
+        return 2
+    if capture_point_advantage >= PAWN_FORWARD_CAPTURE_ADVANTAGE:
+        return 1
+    return 0
+
+
 def reassign_pawn_buffs(new_game_state: GameState) -> None:
-    """Recalculate and assign pawn_buff values based on current piece value advantage."""
+    """Recalculate and assign pawn_buff levels based on current piece value advantage."""
     piece_values = get_average_piece_value_for_each_side(new_game_state)
     winning_side = max(piece_values, key=piece_values.get)
     losing_side = min(piece_values, key=piece_values.get)
     capture_point_advantage = piece_values[winning_side] - piece_values[losing_side]
-    pawn_buff = (
-        capture_point_advantage if capture_point_advantage < 4 else 3
-    )  # capped at 3
+    pawn_buff = get_pawn_buff_level(capture_point_advantage)
     for _, _, piece in iter_pieces(new_game_state["board_state"]):
         if "pawn" not in piece.get("type", ""):
             continue
