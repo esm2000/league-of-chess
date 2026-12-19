@@ -187,7 +187,7 @@ def _add_pawn_forward_captures(
         return
     move_position = [row_ahead, col]
 
-    # if capture point advantage is +2 or pawn buff = 1 and enemy pawn is present on square ahead add to list of possible moves
+    # pawn buff level 1 (capture point advantage of at least 2): an enemy pawn on the square ahead can be captured
     if (
         pawn_buff >= 1
         and is_only_target_square_occupied

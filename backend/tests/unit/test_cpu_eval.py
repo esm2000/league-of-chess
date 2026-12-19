@@ -4,7 +4,9 @@ import copy
 
 from mocks.empty_game import empty_game
 from mocks.starting_game import starting_game
+import src.cpu_eval as cpu_eval
 from src.cpu_eval import MATE_SCORE, evaluate, get_material_value, get_rook_range
+from src.utils.monsters import MONSTER_INFO
 
 
 def _make_game(**overrides):
@@ -121,6 +123,101 @@ def test_monster_buffs_raise_owner_score():
     assert evaluate(with_baron, "black") < baseline
 
 
+def _make_dragon_game(health):
+    """Quiet position on turn 41 with a live dragon on h4 and no other monster."""
+    game = _with_pawns(_make_game(turn_count=41))
+    game["board_state"][4][7] = [
+        {"type": "neutral_dragon", "health": health, "turn_spawned": 40}
+    ]
+    return game
+
+
+def test_monster_damage_is_credited_to_the_side_near_it():
+    game = _make_dragon_game(health=3)
+    game["board_state"][1][2] = [{"type": "black_knight"}]
+    far = evaluate(game, "black")
+
+    game["board_state"][1][2] = None
+    game["board_state"][2][5] = [{"type": "black_knight"}]
+    near = evaluate(game, "black")
+    assert near - far > 60
+
+    # A white piece just as close contests the damage
+    game["board_state"][6][5] = [{"type": "white_knight"}]
+    game["board_state"][1][2] = [{"type": "black_knight"}]
+    assert evaluate(game, "black") < near
+
+
+def test_more_monster_damage_scores_higher_for_the_side_near_it():
+    scores = []
+    for health in (5, 4, 3, 2, 1):
+        game = _make_dragon_game(health)
+        game["board_state"][2][5] = [{"type": "black_knight"}]
+        scores.append(evaluate(game, "black"))
+    assert scores == sorted(scores)
+    assert len(set(scores)) == len(scores)
+
+
+def test_killing_a_monster_is_worth_more_than_its_damage_credit():
+    """Otherwise the search would rather keep a monster at 1 health than finish it."""
+    stack_values = cpu_eval.DRAGON_STACK_VALUE
+    kill_values = {
+        "neutral_dragon": min(
+            after - before for before, after in zip(stack_values, stack_values[1:])
+        ),
+        "neutral_board_herald": cpu_eval.BOARD_HERALD_VALUE,
+        "neutral_baron_nashor": cpu_eval.BARON_BASE_VALUE,
+    }
+    for monster, info in MONSTER_INFO.items():
+        highest_credit = cpu_eval.MONSTER_DAMAGE_VALUE_PER_HP * (info["max_health"] - 1)
+        assert kill_values[monster] > highest_credit, monster
+
+
+def test_pawn_that_cannot_leave_monster_zone_counts_as_lost():
+    """Pawns only move forward, so one beside or behind the monster cannot back out."""
+    game = _with_pawns(_make_game(turn_count=41))
+    game["board_state"][3][6] = [{"type": "black_pawn", "pawn_buff": 0}]
+    without_dragon = evaluate(game, "black")
+
+    game["board_state"][4][7] = [
+        {"type": "neutral_dragon", "health": 5, "turn_spawned": 40}
+    ]
+    game["board_state"][3][6][0]["neutral_kill_mark"] = 43
+    assert without_dragon - evaluate(game, "black") > 50
+
+    # From the zone's far row the pawn steps out with its next move
+    game["board_state"][3][6] = None
+    game["board_state"][5][6] = [
+        {"type": "black_pawn", "pawn_buff": 0, "neutral_kill_mark": 43}
+    ]
+    with_exit = evaluate(game, "black")
+    game["board_state"][4][7] = None
+    assert abs(with_exit - evaluate(game, "black")) < 50
+
+
+def test_dragon_buffed_pawn_can_leave_monster_zone_from_its_middle_row():
+    """A dragon stack lets pawns move two squares, enough to clear the zone from the middle row."""
+
+    def score_with_pawn(pawn):
+        game = _make_dragon_game(health=5)
+        game["board_state"][4][6] = [{"type": "black_pawn", "pawn_buff": 0, **pawn}]
+        return evaluate(game, "black")
+
+    stuck = score_with_pawn({"neutral_kill_mark": 43})
+    can_leave = score_with_pawn({"neutral_kill_mark": 43, "dragon_buff": 1})
+    assert can_leave - stuck > 50
+
+    # Two squares are still not enough from the zone's near row
+    def score_on_near_row(pawn):
+        game = _make_dragon_game(health=5)
+        game["board_state"][3][6] = [{"type": "black_pawn", "pawn_buff": 0, **pawn}]
+        return evaluate(game, "black")
+
+    assert score_on_near_row(
+        {"neutral_kill_mark": 43, "dragon_buff": 1}
+    ) == score_on_near_row({"neutral_kill_mark": 43})
+
+
 def test_statuses_lower_piece_value():
     game = _with_pawns(_make_game())
     game["board_state"][2][3] = [{"type": "black_knight"}]
@@ -147,7 +244,16 @@ def test_marked_for_death_costs_the_cheapest_marked_piece():
 
 def test_capture_point_advantage_counts_for_holder():
     game = _with_pawns(_make_game())
-    game["capture_point_advantage"] = ["black", 1.5]
-    assert evaluate(game, "black") > 0
-    game["capture_point_advantage"] = ["white", 1.5]
+    game["capture_point_advantage"] = ["black", 2.5]
+    forward_capture = evaluate(game, "black")
+    assert forward_capture > 0
+    game["capture_point_advantage"] = ["black", 3]
+    assert evaluate(game, "black") > forward_capture
+    game["capture_point_advantage"] = ["white", 2.5]
     assert evaluate(game, "black") < 0
+
+
+def test_capture_point_advantage_below_two_gives_no_pawn_buff():
+    game = _with_pawns(_make_game())
+    game["capture_point_advantage"] = ["black", 1.98]
+    assert evaluate(game, "black") == 0

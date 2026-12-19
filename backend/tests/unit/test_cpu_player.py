@@ -304,9 +304,11 @@ def test_easy_never_uses_algorithm(monkeypatch):
     assert cpu_player._should_use_algorithm("easy") is False
 
 
-def test_hard_always_uses_algorithm(monkeypatch):
-    monkeypatch.setattr(cpu_player.random, "random", lambda: 0.999)
+def test_hard_uses_algorithm_three_times_in_four(monkeypatch):
+    monkeypatch.setattr(cpu_player.random, "random", lambda: 0.74)
     assert cpu_player._should_use_algorithm("hard") is True
+    monkeypatch.setattr(cpu_player.random, "random", lambda: 0.75)
+    assert cpu_player._should_use_algorithm("hard") is False
 
 
 def test_medium_uses_algorithm_on_coin_flip(monkeypatch):
@@ -314,6 +316,17 @@ def test_medium_uses_algorithm_on_coin_flip(monkeypatch):
     assert cpu_player._should_use_algorithm("medium") is True
     monkeypatch.setattr(cpu_player.random, "random", lambda: 0.5)
     assert cpu_player._should_use_algorithm("medium") is False
+
+
+def test_piece_can_move_off_a_monster_square():
+    """A piece sharing a square with a monster moves away and leaves the monster behind."""
+    board = copy.deepcopy(empty_game)["board_state"]
+    board[4][7] = [{"type": "neutral_dragon", "health": 4}, {"type": "black_knight"}]
+
+    cpu_player._place_piece_on_square(board, [4, 7], [5, 5])
+
+    assert board[4][7] == [{"type": "neutral_dragon", "health": 4}]
+    assert board[5][5] == [{"type": "black_knight"}]
 
 
 def test_unknown_difficulty_falls_back_to_random():

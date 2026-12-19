@@ -76,7 +76,7 @@ more-chess/
 |--------|---------------|
 | `src/api.py` | FastAPI routes for game CRUD operations |
 | `src/board.py` | `iter_squares()` / `iter_pieces()`: row-by-row board scans shared by the rules, validation and CPU code. Imports nothing from the rest of the backend |
-| `src/cpu_player.py` | Background CPU (black): claims games, picks a move by difficulty (`easy` random, `medium` 50/50, `hard` search), resolves forced steps (surrender, promotion, bishop debuff), applies moves through the API pipeline |
+| `src/cpu_player.py` | Background CPU (black): claims games, picks a move by difficulty (`easy` random, `medium` 50% search, `hard` 75% search), resolves forced steps (surrender, promotion, bishop debuff), applies moves through the API pipeline |
 | `src/cpu_eval.py` | `evaluate(game_state, side)`: centipawn score from material, piece-square tables, piece statuses, neutral monsters and buffs, gold, capture point advantage. Weights are constants at the top of the file |
 | `src/cpu_search.py` | `choose_action()`: iterative-deepening alpha-beta with capture quiescence and a time limit. Builds child states with `simulate_game_update`, reads the side to move from `turn_count`, resolves forced steps inline |
 | `src/log.py` | Root logger; `suppress_logging()` silences the current thread while the CPU search simulates moves |

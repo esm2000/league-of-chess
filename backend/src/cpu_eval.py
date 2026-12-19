@@ -8,8 +8,14 @@ gold, and capture point advantage. See docs/cpu-eval-research.md for the reasoni
 
 from __future__ import annotations
 
+import itertools
+
 from src.board import iter_pieces
 from src.types import GameState, Piece
+from src.utils.game_scoring import (
+    PAWN_FORWARD_CAPTURE_ADVANTAGE,
+    PAWN_IMMUNITY_ADVANTAGE,
+)
 from src.utils.monsters import MONSTER_INFO
 
 MATE_SCORE = 100_000
@@ -39,24 +45,32 @@ CHECK_PENALTY = 30
 
 # --- Neutral monsters -----------------------------------------------------------
 # A piece that can no longer leave a monster's zone before its kill mark fires is
-# as good as lost; one that still can only costs a tempo.
+# as good as lost.
 DOOMED_PIECE_PENALTY_FRACTION = 0.9
-MONSTER_ZONE_TEMPO_PENALTY = 10
-MONSTER_DAMAGE_VALUE_PER_HP = 12
 SPAWN_SQUARE_WARNING_TURNS = 2
 SPAWN_SQUARE_PENALTY_FRACTION = 0.8
 KING_ON_SPAWN_SQUARE_PENALTY = 5_000
-# Index = dragon stacks held by a side.
-DRAGON_STACK_VALUE = (0, 40, 120, 180, 260, 400)
-BOARD_HERALD_VALUE = 60
-BARON_BASE_VALUE = 40
-BARON_VALUE_PER_PAWN = 20
+# Monsters are a priority: the buffs are valued well above their immediate effect so
+# the CPU spends moves on them. Index = dragon stacks held by a side.
+DRAGON_STACK_VALUE = (0, 220, 440, 660, 880, 1200)
+BOARD_HERALD_VALUE = 220
+BARON_BASE_VALUE = 400
+BARON_VALUE_PER_PAWN = 25
+# Each point of damage on a monster is progress towards the kill. Keep this below
+# kill value / (max health - 1) so the final hit is always worth more than the damage.
+MONSTER_DAMAGE_VALUE_PER_HP = 40
+# The damage is credited to the sides with pieces this close to the monster (its zone
+# plus one ring), so a piece that backs out after a hit keeps it while it stays near.
+MONSTER_NEAR_DISTANCE = 2
+# Bonus per square for bringing the closest piece towards a live monster.
+MONSTER_APPROACH_VALUE = 8
+MONSTER_APPROACH_RANGE = 5
 
 # --- Economy --------------------------------------------------------------------
 # A pawn costs 2 gold; unspent gold is worth less than the piece it could buy.
 GOLD_VALUE = 35
-# Pawn buff thresholds match moves/pawn.py: >= 1 enables forward pawn captures,
-# > 1 also makes pawns immune to enemy pawn captures.
+# Pawn buff thresholds come from utils/game_scoring.py: an advantage of at least 2
+# enables forward pawn captures, at least 3 also makes pawns immune to enemy pawns.
 CAPTURE_ADVANTAGE_FORWARD_CAPTURE_VALUE = 30
 CAPTURE_ADVANTAGE_IMMUNITY_VALUE = 60
 
@@ -230,6 +244,31 @@ def _can_escape_kill_mark(piece: Piece, side: str, turn_count: int) -> bool:
     return next_owner_turn + 1 <= kill_mark
 
 
+def _can_leave_zone(piece: Piece, side: str, row: int, center: list) -> bool:
+    """Whether the piece is able to step out of a monster's zone.
+
+    Pawns only move forward, one square at a time or two with a dragon stack, so one
+    inside a zone gets out only if that reaches past the zone's far row. Other pieces
+    are assumed to have a way out.
+    """
+    if "pawn" not in piece["type"]:
+        return True
+    forward = 1 if side == "black" else -1
+    first_row_outside = center[0] + 2 * forward
+    steps_needed = (first_row_outside - row) * forward
+    pawn_range = 2 if piece.get("dragon_buff", 0) >= 1 else 1
+    return steps_needed <= pawn_range
+
+
+def _is_doomed_in_zone(
+    piece: Piece, side: str, row: int, center: list, turn_count: int
+) -> bool:
+    """Whether a piece inside a monster's zone will die there."""
+    if not _can_leave_zone(piece, side, row, center):
+        return True
+    return not _can_escape_kill_mark(piece, side, turn_count)
+
+
 def _score_piece(
     piece: Piece,
     side: str,
@@ -264,9 +303,7 @@ def _score_piece(
     for monster in live_monsters:
         if not _in_zone(row, col, monster["position"]):
             continue
-        if _can_escape_kill_mark(piece, side, turn_count):
-            score -= MONSTER_ZONE_TEMPO_PENALTY
-        else:
+        if _is_doomed_in_zone(piece, side, row, monster["position"], turn_count):
             score -= value * DOOMED_PIECE_PENALTY_FRACTION
         break
 
@@ -289,9 +326,9 @@ def _score_side_globals(game_state: GameState, side: str, pawn_count: int) -> fl
 
     advantage = game_state.get("capture_point_advantage")
     if advantage and advantage[0] == side and pawn_count:
-        if advantage[1] > 1:
+        if advantage[1] >= PAWN_IMMUNITY_ADVANTAGE:
             score += CAPTURE_ADVANTAGE_IMMUNITY_VALUE
-        elif advantage[1] >= 1:
+        elif advantage[1] >= PAWN_FORWARD_CAPTURE_ADVANTAGE:
             score += CAPTURE_ADVANTAGE_FORWARD_CAPTURE_VALUE
 
     if (game_state.get("check") or {}).get(side):
@@ -300,13 +337,47 @@ def _score_side_globals(game_state: GameState, side: str, pawn_count: int) -> fl
     return score
 
 
-def _count_piece_in_zones(
-    pieces_in_zone: dict, live_monsters: list[dict], row: int, col: int, piece_side: str
+def _note_piece_near_monsters(
+    monster_presence: dict,
+    live_monsters: list[dict],
+    row: int,
+    col: int,
+    piece: Piece,
+    piece_side: str,
+    turn_count: int,
 ) -> None:
-    """Add one to `piece_side`'s count for every live monster whose zone covers the square."""
+    """Record how close this piece is to each live monster for its side.
+
+    A piece that will die in the zone is ignored: it will not be around to finish the
+    monster.
+    """
     for monster in live_monsters:
-        if _in_zone(row, col, monster["position"]):
-            pieces_in_zone[monster["type"]][piece_side] += 1
+        center = monster["position"]
+        distance = max(abs(row - center[0]), abs(col - center[1]))
+        if distance <= 1 and _is_doomed_in_zone(
+            piece, piece_side, row, center, turn_count
+        ):
+            continue
+        presence = monster_presence[monster["type"]][piece_side]
+        presence["closest"] = min(presence["closest"], distance)
+        if distance <= MONSTER_NEAR_DISTANCE:
+            presence["near"] += 1
+
+
+def _score_monster_pursuit(monster: dict, presence: dict, side: str) -> float:
+    """Score `side`'s progress towards killing one live monster."""
+    closest = presence[side]["closest"]
+    # Inside the zone counts the same as the ring around it, so backing out is free.
+    steps_away = max(closest, MONSTER_NEAR_DISTANCE)
+    score = MONSTER_APPROACH_VALUE * max(0, MONSTER_APPROACH_RANGE - steps_away)
+
+    missing_health = monster["max_health"] - monster["health"]
+    near_total = sum(presence[current_side]["near"] for current_side in SIDES)
+    if missing_health <= 0 or not near_total:
+        return score
+
+    near_share = presence[side]["near"] / near_total
+    return score + MONSTER_DAMAGE_VALUE_PER_HP * missing_health * near_share
 
 
 def evaluate(game_state: GameState, side: str = "black") -> int:
@@ -333,8 +404,12 @@ def evaluate(game_state: GameState, side: str = "black") -> int:
     pawn_counts = {"white": 0, "black": 0}
     non_king_counts = {"white": 0, "black": 0}
     lowest_marked_value = {"white": None, "black": None}
-    pieces_in_zone = {
-        monster["type"]: {"white": 0, "black": 0} for monster in live_monsters
+    monster_presence = {
+        monster["type"]: {
+            current_side: {"closest": MONSTER_APPROACH_RANGE, "near": 0}
+            for current_side in SIDES
+        }
+        for monster in live_monsters
     }
 
     for row, col, piece in iter_pieces(board_state):
@@ -357,7 +432,9 @@ def evaluate(game_state: GameState, side: str = "black") -> int:
                 value if current is None else min(current, value)
             )
         if live_monsters:
-            _count_piece_in_zones(pieces_in_zone, live_monsters, row, col, piece_side)
+            _note_piece_near_monsters(
+                monster_presence, live_monsters, row, col, piece, piece_side, turn_count
+            )
 
     # Only the two kings left is a draw.
     if non_king_counts["white"] == 0 and non_king_counts["black"] == 0:
@@ -371,15 +448,10 @@ def evaluate(game_state: GameState, side: str = "black") -> int:
         if lowest_marked_value[current_side] is not None:
             totals[current_side] -= lowest_marked_value[current_side]
 
-    # Credit damage already dealt to a monster to the side better placed to finish it.
-    for monster in live_monsters:
-        missing_health = monster["max_health"] - monster["health"]
-        if missing_health <= 0:
-            continue
-        in_zone = pieces_in_zone[monster["type"]]
-        if in_zone["white"] == in_zone["black"]:
-            continue
-        leader = "white" if in_zone["white"] > in_zone["black"] else "black"
-        totals[leader] += MONSTER_DAMAGE_VALUE_PER_HP * missing_health
+    # Reward closing in on live monsters and the damage already dealt to them.
+    for monster, current_side in itertools.product(live_monsters, SIDES):
+        totals[current_side] += _score_monster_pursuit(
+            monster, monster_presence[monster["type"]], current_side
+        )
 
     return int(round(totals[side] - totals[opponent]))

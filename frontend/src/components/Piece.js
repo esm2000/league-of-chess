@@ -301,8 +301,9 @@ const Piece = (props) => {
         const buffs = []
         const isPawn = props.type.toLowerCase().includes('pawn')
 
-        // Dragon: team-wide buff, show on all pieces
-        if (playerBuffs.dragon?.stacks > 0) {
+        // Dragon: the first stack only buffs pawns; from two stacks on it buffs every piece
+        const dragonStacks = playerBuffs.dragon?.stacks || 0
+        if (dragonStacks >= 2 || (dragonStacks === 1 && isPawn)) {
             buffs.push({ key: 'dragon', icon: 'neutralDragon', count: playerBuffs.dragon.stacks })
         }
 

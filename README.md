@@ -260,8 +260,9 @@ Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff
 * Finishing touches on frontend
 * AI - https://www.chessprogramming.org/Evaluation#Publications (see [docs/cpu-eval-research.md](docs/cpu-eval-research.md) for compiled research)
     - rudimentary EASY enemy AI (chooses random moves from possible moves) ✅
-    - ADVANCED (HARD) enemy AI: evaluation function + lookahead search, about 5 seconds per move ✅
-    - MEDIUM enemy AI: each turn, 50% random move and 50% the HARD algorithm ✅
+    - enemy AI algorithm: evaluation function + lookahead search, at most 2 seconds per move, prioritizes neutral monsters ✅
+    - ADVANCED (HARD) enemy AI: each turn, 25% random move and 75% the algorithm ✅
+    - MEDIUM enemy AI: each turn, 50% random move and 50% the algorithm ✅
 * Log moves to a `game_moves` collection for full game history and bug report tracing ✅
 * provide mechanism for user bug reports (frontend sends game id and user feedback to backend and backend records info) ✅
 

@@ -349,8 +349,8 @@ Implementation: `backend/src/cpu_eval.py` (evaluation), `backend/src/cpu_search.
 | Level | Behaviour |
 |---|---|
 | Easy | Random legal move (occasionally a random purchase) |
-| Medium | Each turn: 50% a random move, 50% the Hard algorithm |
-| Hard | Always the algorithm below, about 5 seconds per move |
+| Medium | Each turn: 50% a random move, 50% the algorithm below |
+| Hard | Each turn: 25% a random move, 75% the algorithm below (at most 2 seconds per move) |
 
 Difficulty is chosen when the game is created (`POST /api/game` with
 `{"cpu_difficulty": ...}`) and is fixed for that game.
@@ -400,8 +400,9 @@ Turns are half-moves: even turns are white's, odd turns are black's.
   monster untouched for 6 turns heals to full.
 - **Danger zone:** a piece in the 3x3 around a live monster is marked and dies two turns
   later unless it has left. The evaluation charges 90% of a piece's value once its owner
-  can no longer move it out in time, and only a small tempo cost before that. Kings can
-  never enter a monster's zone.
+  can no longer move it out in time. A pawn counts as lost as soon as it is in a zone it
+  cannot step out of, because pawns only move forward. Kings can never enter a monster's
+  zone.
 - **Spawning:** a monster spawning on an occupied square destroys what is there, and a
   king on that square loses the game. The evaluation penalises standing on h4 or a5
   within two turns of a spawn.
@@ -411,16 +412,32 @@ Buffs, as valued by the evaluation:
 
 | Buff | Effect in the game | Value |
 |---|---|---|
-| Dragon, 1 stack | Pawns move and capture up to 2 squares | 40 |
-| Dragon, 2 stacks | All pieces deal 2 damage to monsters | 120 |
-| Dragon, 3 stacks | Pieces pass through their own pawns | 180 |
-| Dragon, 4 stacks | Pieces pass through any ally; castling ignores blockers | 260 |
-| Dragon, 5 stacks | For 6 turns, moving a piece marks adjacent enemies for death | 400 |
-| Board Herald (8 turns) | Pawns next to the killer capture straight ahead | 60 |
-| Baron Nashor (8 turns) | Pawns capture straight ahead and resist enemy pawns | 40 + 20 per pawn |
+| Dragon, 1 stack | Pawns move and capture up to 2 squares | 220 |
+| Dragon, 2 stacks | All pieces deal 2 damage to monsters | 440 |
+| Dragon, 3 stacks | Pieces pass through their own pawns | 660 |
+| Dragon, 4 stacks | Pieces pass through any ally; castling ignores blockers | 880 |
+| Dragon, 5 stacks | For 6 turns, moving a piece marks adjacent enemies for death | 1200 |
+| Board Herald (8 turns) | Pawns next to the killer capture straight ahead | 220 |
+| Baron Nashor (8 turns) | Pawns capture straight ahead and resist enemy pawns | 400 + 25 per pawn |
 
-Partial damage on a monster is credited (12 per missing health point) to the side with
-more pieces in its zone, so the search sees progress toward a kill before it lands.
+These values are deliberately higher than the buffs' immediate effect so that the CPU
+treats monsters as a priority and spends moves on them.
+
+A piece can only hit once before it has to leave the zone, so a kill is a cycle of hit,
+back out, hit again, and the search is too shallow to see the whole cycle. Two terms
+make each step visible:
+
+- **Damage credit:** 40 per missing health point, shared between the sides in
+  proportion to their pieces within two squares of the monster (its zone plus one ring).
+  A piece that backs out after a hit keeps the credit as long as it stays near, and a
+  piece that will die in the zone does not count. The credit is always less than the
+  kill is worth, so the final hit is never avoided.
+- **Approach bonus:** 8 per square for bringing the closest piece towards a live
+  monster, starting five squares out. Standing inside the zone scores the same as the
+  ring around it, so backing out costs nothing.
+
+Winning material still comes first: the CPU will break off from a monster to take a
+free piece.
 
 ### 8.4 Economy
 
@@ -430,7 +447,7 @@ more pieces in its zone, so the search sees progress toward a kill before it lan
   is available.
 - **Capture point advantage:** computed from the *average* value of each side's pieces
   on the board, not the total. The leading side's pawns can capture pawns straight ahead
-  at an advantage of 1 or more, and are immune to enemy pawn captures above 1. Because it
+  at an advantage of 2 or more, and are immune to enemy pawn captures at 3 or more. Because it
   is an average, losing pawns can raise it, so the usual "trade down when ahead" rule
   does not transfer. The evaluation reads the game's own `capture_point_advantage` field.
 - **Purchases in the search:** considered only at the root, limited to the two best
@@ -447,7 +464,7 @@ score(side) = Σ pieces [ material + piece-square bonus - status penalties - mon
             + capture point advantage bonus
             - 30 if in check
             - cheapest marked-for-death piece
-            + monster damage credit
+            + monster damage credit + monster approach bonus
 ```
 
 A decided game scores ±100,000, a draw 0, and two bare kings 0. Every weight is a named
@@ -473,7 +490,7 @@ update pipeline (`simulate_game_update`) so that all rules apply exactly as in a
 game. That costs about 1.2 ms per move in isolation and about 2.3 ms inside the running
 server.
 
-- **Algorithm:** iterative-deepening alpha-beta with a hard time limit (5 seconds).
+- **Algorithm:** iterative-deepening alpha-beta with a hard time limit (2 seconds). A deeper pass is skipped when too little time is left for it to get anywhere, and a position with a single legal move is played at once.
   From the starting position this completes a two-move lookahead and part of a third.
   If time runs out mid-iteration, moves already searched at the deeper level are used.
 - **Who moves next is read from the state, not assumed.** Queen resets, surrendering a

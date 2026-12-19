@@ -4,6 +4,10 @@ import {
     getStoredCpuDifficulty, storeCpuDifficulty
 } from '../utility';
 
+// Keep this shorter than the backend's CPU_MOVE_DELAY_SECONDS (cpu_player.py) so the
+// CPU's piece selection is always shown before its move arrives.
+const GAME_STATE_POLL_INTERVAL_MS = 500
+
 const createEmptyBoardState = () => (
     Array.from({ length: 8 }, () => Array(8).fill(null))
 )
@@ -314,7 +318,7 @@ export function GameStateProvider({children}) {
     useEffect(() => {
         fetchGameState()
         
-        const interval = setInterval(() => fetchGameState(), 1000)
+        const interval = setInterval(() => fetchGameState(), GAME_STATE_POLL_INTERVAL_MS)
         // when component is not being rendered stop refresh
         return () => {
             clearInterval(interval)
