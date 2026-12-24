@@ -16,8 +16,10 @@ from src.cpu_search import (
     resolve_forced_steps,
 )
 
-# Small budgets keep the suite fast; these positions are tiny.
-TIME_LIMIT = 2.0
+# The search is stopped by depth, not by the clock, so the tests give the same result
+# on a slow machine. These positions are tiny; the time limit is only a safety net.
+TIME_LIMIT = 120.0
+SEARCH_DEPTH = 3
 
 
 def _make_game(turn_count=1, **overrides):
@@ -84,7 +86,7 @@ def test_takes_hanging_queen():
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
 
     assert action["type"] == "capture"
     assert action["capture_at"] == [4, 1]
@@ -105,7 +107,7 @@ def test_does_not_trade_rook_for_defended_pawn():
         "capture_at": [5, 3],
     } in get_board_actions(game, "black")
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
 
     assert not (action["type"] == "capture" and action["capture_at"] == [5, 3])
 
@@ -119,7 +121,7 @@ def test_queen_uses_kill_reset_to_take_defended_pawn_safely():
     game["board_state"][6][2] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
     assert action["type"] == "capture" and action["capture_at"] == [5, 3]
 
     after_capture = apply_action(game, action, "black")
@@ -137,7 +139,7 @@ def test_finds_mate_in_one():
     game["board_state"][2][0] = [{"type": "black_queen"}]
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
     result = apply_action(game, action, "black")
 
     assert result["white_defeat"] is True
@@ -154,7 +156,7 @@ def test_takes_one_health_dragon():
     game["board_state"][6][0] = [{"type": "white_pawn", "pawn_buff": 0}]
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
 
     assert action["type"] == "capture"
     assert action["capture_at"] == [4, 7]
@@ -172,7 +174,7 @@ def test_moves_piece_out_of_monster_zone_before_it_dies():
     game["neutral_attack_log"] = {"neutral_dragon": {"turn": 12}}
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
 
     assert action["from_pos"] == [3, 6]
     to_row, to_col = action["to_pos"]
@@ -201,7 +203,7 @@ def test_attacks_monster_when_nothing_better_to_do():
     game = _make_dragon_hunt_game(41, health=5, knight={"row": 2, "col": 5})
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
 
     assert action["from_pos"] == [2, 5]
     assert _distance_to_dragon(action["to_pos"]) <= 1
@@ -214,7 +216,7 @@ def test_backs_off_after_hitting_monster_but_stays_in_reach():
     game["neutral_attack_log"] = {"neutral_dragon": {"turn": 42}}
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
 
     assert action["from_pos"] == [4, 6]
     assert 2 <= _distance_to_dragon(action["to_pos"]) <= 3
@@ -225,7 +227,7 @@ def test_returns_to_hit_damaged_monster_again():
     game["neutral_attack_log"] = {"neutral_dragon": {"turn": 42}}
     _finish(game)
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
 
     assert action["from_pos"] == [2, 5]
     assert _distance_to_dragon(action["to_pos"]) <= 1
@@ -250,7 +252,7 @@ def test_buffed_pawn_moves_are_searched():
     # Captures are ordered first
     assert get_board_actions(game, "black")[0]["type"] == "capture"
 
-    action = choose_action(game, time_limit=TIME_LIMIT)
+    action = choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH)
     assert action["type"] == "capture" and action["capture_at"] == [5, 5]
 
 
@@ -332,7 +334,7 @@ def test_returns_none_when_no_legal_action():
     game["board_state"][1][2] = [{"type": "white_queen"}]
     _finish(game)
 
-    assert choose_action(game, time_limit=TIME_LIMIT) is None
+    assert choose_action(game, time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH) is None
 
 
 def test_reversing_last_move_is_discouraged():
@@ -522,7 +524,9 @@ def test_swallowed_pipeline_crashes_are_reported(monkeypatch, caplog):
 
     monkeypatch.setattr(cpu_search, "simulate_game_update", crash)
     with caplog.at_level(logging.WARNING):
-        action = choose_action(game, "black", time_limit=TIME_LIMIT)
+        action = choose_action(
+            game, "black", time_limit=TIME_LIMIT, max_depth=SEARCH_DEPTH
+        )
 
     assert action is None
     assert cpu_search.get_swallowed_crash_count() > 0
