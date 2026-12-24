@@ -1,5 +1,9 @@
 # League of Chess Patch 1.1
 
+## Play it live
+
+🎮 **[league-of-chess.com](https://league-of-chess.com)**
+
 ## Introduction
 An online revision of the classic game of Chess. The idea came from a [thread](https://www.reddit.com/r/leagueoflegends/comments/3yf3d3/chess_patch_11_notes_by_riot_games/) posted to Reddit that parodied the balance of a video game. However, the rules were so intriguing that I was interested in bringing it to life.
 
@@ -113,6 +117,29 @@ PYTHONPATH="$PWD/backend" pytest -n auto
 ```
 
 Use `PYTHONPATH="$PWD/backend" pytest -o log_cli=true --log-cli-level=DEBUG` if you need to debug (note: `-n auto` is incompatible with `-s` and log output flags, so drop it when debugging).
+
+## Deployment
+
+League of Chess is self-hosted on a single VPS with Docker Compose.
+
+| Piece | What it does |
+|---|---|
+| **DigitalOcean Droplet** (Ubuntu 24.04) | Runs the whole stack |
+| **Docker Compose** | Orchestrates the frontend, backend, and database containers |
+| **Caddy** | Serves the React build, proxies `/api/*` to the backend, and handles HTTPS automatically via Let's Encrypt |
+| **Backend** (Python / Uvicorn) | Game API on an internal port, not exposed publicly |
+| **MongoDB 7** | Database, reachable only on the internal Docker network |
+| **Cloudflare** | Domain registrar and DNS for `league-of-chess.com` |
+| **GitHub Container Registry** | Hosts the prebuilt frontend/Caddy and backend images |
+
+### Architecture
+
+```
+Browser ──HTTPS──▶ Caddy ──┬──▶ React static build
+                           └──▶ /api/* ──▶ Backend ──▶ MongoDB
+```
+
+See [docs/deployment.md](docs/deployment.md) for how to deploy, back up, and operate it.
 
 ## Patch Notes
 There are quite a few changes here that will dramatically alter gameplay, especially large buffs to Bishops and Queens as well as some nerfs for Knights and Rooks.
@@ -277,8 +304,7 @@ Spawns on the a5 square every 15 turns after the 20th turn. Grants a 4-turn buff
 * Clean up and refactor code ✅
 * Linting (Black for Python backend) ✅
 * Proofread and finalize README ✅
-* Create a Kubernetes deployment script and a configuration file
-* Deploy
+* Deploy ✅
 
 ### Known Bugs (to be addressed later)
 * "auto dark mode for web contents" experimental Chrome feature (chrome://flags) messes up the color scheme
