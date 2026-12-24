@@ -200,27 +200,49 @@ def _is_check_immune(king: Piece, turn_count: int) -> bool:
     return immunity_turn <= turn_count <= immunity_turn + 1
 
 
+def _get_king(game_state: GameState, side: str) -> tuple:
+    """Return ((row, col), piece) for the side's king, or (None, None) if it is absent."""
+    for row, col, piece in iter_pieces(game_state["board_state"]):
+        if piece.get("type", "") == f"{side}_king":
+            return (row, col), piece
+    return None, None
+
+
+def _is_shielded_by_divine_right(game_state: GameState, side: str) -> bool:
+    """Whether the side's king may step onto attacked squares (holds a charge or is on its free turn)."""
+    _, king = _get_king(game_state, side)
+    if king is None:
+        return False
+    return bool(king.get("check_protection", 0)) or _is_check_immune(
+        king, game_state["turn_count"]
+    )
+
+
 def _apply_check_to_kings_on_square(
     new_game_state: GameState,
     square: list,
     side: str,
     not_in_check: dict,
     mover_side: str,
+    king_moved: bool,
 ) -> None:
     """Flag the side's king on this unsafe square as in check, unless Divine Right shields it.
 
     A Divine Right charge is spent when the opponent's move leaves the king attacked.
     It buys the king's side one free turn: any move is allowed, even one that leaves
-    the king attacked. A side cannot spend a charge on its own move to walk into check.
+    the king attacked. A king holding a charge may also spend it by stepping onto an
+    attacked square itself; that covers the step only, so check applies as normal once
+    the opponent has moved. Moving another piece never spends a charge.
     """
     for piece in square:
         if piece.get("type", "") != f"{side}_king":
             continue
         if _is_check_immune(piece, new_game_state["turn_count"]):
             continue
-        if piece.get("check_protection", 0) and side != mover_side:
+        is_own_move = side == mover_side
+        if piece.get("check_protection", 0) and (not is_own_move or king_moved):
             piece["check_protection"] -= 1
-            piece["check_immunity_turn"] = new_game_state["turn_count"]
+            piece["check_immunity_turn"] = new_game_state["turn_count"] - is_own_move
             continue
         new_game_state["check"][side] = True
         not_in_check[side] = False
@@ -232,6 +254,9 @@ def manage_check_status(old_game_state: GameState, new_game_state: GameState) ->
     not_in_check = {"white": True, "black": True}
     # The side whose turn it was when this update was submitted.
     mover_side = "white" if old_game_state["turn_count"] % 2 == 0 else "black"
+    king_moved = _get_king(old_game_state, mover_side)[0] != (
+        _get_king(new_game_state, mover_side)[0]
+    )
     for side in unsafe_positions:
         for unsafe_position in unsafe_positions[side]:
             square = (
@@ -239,7 +264,7 @@ def manage_check_status(old_game_state: GameState, new_game_state: GameState) ->
                 or []
             )
             _apply_check_to_kings_on_square(
-                new_game_state, square, side, not_in_check, mover_side
+                new_game_state, square, side, not_in_check, mover_side, king_moved
             )
 
     for side in not_in_check:
@@ -362,7 +387,11 @@ def trim_king_moves(
 ) -> MoveResult:
     """Remove king moves that land on unsafe squares, including castle moves through attacked squares."""
     unsafe_positions = get_unsafe_positions_for_kings(old_game_state, new_game_state)
-    trimmed_moves_info = trim_moves(moves_info, unsafe_positions[side])
+    if _is_shielded_by_divine_right(new_game_state, side):
+        # Divine Right lets the king step onto attacked squares; castling rules still apply
+        trimmed_moves_info = copy.deepcopy(moves_info)
+    else:
+        trimmed_moves_info = trim_moves(moves_info, unsafe_positions[side])
 
     # Filter castle moves where king passes through or lands on an attacked square
     unsafe_set = set(tuple(p) for p in unsafe_positions[side])
