@@ -11,7 +11,7 @@ The roadmap is included in its own section below.
 
 ### Docker Compose (Recommended)
 
-The easiest way to run the full stack. No need to install Python, Node.js, or MongoDB — just Docker.
+The easiest way to run the full stack. No need to install Python, Node.js, or MongoDB, just Docker.
 
 #### Prerequisites
 - [Docker Desktop](https://docker.com) installed and running
@@ -21,18 +21,19 @@ The easiest way to run the full stack. No need to install Python, Node.js, or Mo
 ```bash
 git clone <repo-url>
 cd league-of-chess
-docker compose up --build
+cp .env.example .env        # then set MONGO_ROOT_PASSWORD in .env
+docker compose up -d --build
 ```
 
 Open http://localhost in your browser. The API is available at http://localhost/api/.
-
-Backend tests run automatically before the server starts. If tests fail, the backend will not start.
 
 To stop:
 ```bash
 docker compose down        # keeps database data
 docker compose down -v     # removes database data too
 ```
+
+This is the same stack that runs in production. See [docs/deployment.md](docs/deployment.md) for deploying it to a server, automatic deploys, backups, and adding a domain.
 
 ---
 
@@ -41,7 +42,7 @@ docker compose down -v     # removes database data too
 #### Prerequisites
 - Python 3.12 with a virtual environment
 - Node.js / npm
-- A running MongoDB instance (easiest: `docker compose up mongo` from the project root)
+- A running MongoDB instance (easiest: `docker compose -f docker-compose.dev.yml up -d mongo` from the project root)
 
 #### Setup (first time only)
 ```bash
@@ -61,7 +62,7 @@ Configure the database connection by copying `.env.example` to `.env`:
 cp .env.example .env
 ```
 
-The default `MONGODB_URI=mongodb://localhost:27017/game_db` works if you started MongoDB via `docker compose up mongo`.
+The default `MONGODB_URI=mongodb://localhost:27017/game_db` works if you started MongoDB via `docker compose -f docker-compose.dev.yml up -d mongo`.
 
 #### Running
 

@@ -61,10 +61,13 @@ more-chess/
 │   │   ├── index.js             # Entry point
 │   │   └── utility.js           # Helper functions
 │   ├── package.json
-│   ├── Dockerfile               # Frontend container (multi-stage with nginx)
-│   └── nginx.conf               # Nginx config with /api/ proxy to backend
+│   ├── Dockerfile               # Frontend container (multi-stage: React build served by Caddy)
+│   └── Caddyfile                # Caddy config: static files plus /api/ proxy to backend
 │
-├── docker compose.yml          # Full stack orchestration (mongo + backend + frontend)
+├── scripts/backup-mongo.sh     # Nightly database dump (see docs/deployment.md)
+├── .github/workflows/deploy.yml # Tests, image builds and deploy
+├── docker-compose.yml          # Production stack (mongo + backend + caddy)
+├── docker-compose.dev.yml      # Local dev: MongoDB without a password, test runner
 ├── .env                        # Local env vars (gitignored)
 ├── .env.example                # Env var template
 └── README.md

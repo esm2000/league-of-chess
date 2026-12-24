@@ -1,47 +1,55 @@
+# Production stack. Caddy is the only service reachable from outside.
+# Secrets come from .env (see .env.example). For local development use
+# docker-compose.dev.yml instead.
 services:
   mongo:
     image: mongo:7
-    command: ["--quiet", "--logpath", "/dev/null"]
-    ports:
-      - "27017:27017"
+    restart: unless-stopped
+    # No published ports: only the backend reaches MongoDB, over the compose network.
+    command: ["--quiet", "--logpath", "/dev/null", "--wiredTigerCacheSizeGB", "0.25"]
+    environment:
+      # Only applied when the data volume is empty. Changing them later needs
+      # `docker compose down -v` (which deletes the data) or a manual user change.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?set MONGO_ROOT_USERNAME in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
     volumes:
       - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 5s
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
       timeout: 5s
       retries: 5
 
-  test:
-    build:
-      context: ./backend
-    environment:
-      - MONGODB_URI=mongodb://mongo:27017/game_db
-    depends_on:
-      mongo:
-        condition: service_healthy
-    command: ["pytest", "-n", "auto"]
-
   backend:
+    image: ghcr.io/esm2000/league-of-chess-backend:${IMAGE_TAG:-latest}
     build:
       context: ./backend
-    ports:
-      - "8080:8080"
+    restart: unless-stopped
     environment:
-      - MONGODB_URI=mongodb://mongo:27017/game_db
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/game_db?authSource=admin
     depends_on:
-      test:
-        condition: service_completed_successfully
       mongo:
         condition: service_healthy
 
-  frontend:
+  caddy:
+    image: ghcr.io/esm2000/league-of-chess-caddy:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
+    restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # ":80" serves plain HTTP on any address. Set it to a domain for automatic HTTPS.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
     depends_on:
       - backend
 
 volumes:
   mongo-data:
+  caddy-data:
+  caddy-config:

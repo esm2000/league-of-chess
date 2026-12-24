@@ -1,0 +1,34 @@
+# Local development only. Never run this on a server: MongoDB has no password here.
+#
+#   docker compose -f docker-compose.dev.yml up -d mongo      # database for local dev
+#   docker compose -f docker-compose.dev.yml run --rm test    # backend tests in a container
+name: league-of-chess-dev
+
+services:
+  mongo:
+    image: mongo:7
+    command: ["--quiet", "--logpath", "/dev/null"]
+    ports:
+      # Bound to this machine only, never to the network.
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-dev-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  test:
+    build:
+      context: ./backend
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017/game_db
+    depends_on:
+      mongo:
+        condition: service_healthy
+    command: ["pytest", "-n", "auto"]
+    profiles: ["test"]
+
+volumes:
+  mongo-dev-data:

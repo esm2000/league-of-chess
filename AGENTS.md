@@ -6,7 +6,7 @@ Chess variant with MOBA-style mechanics (modified pieces, neutral monsters, buff
 
 - **Backend:** Python 3.12, FastAPI 0.89.1, MongoDB (PyMongo 4.3.3), Pytest 7.2.1 + pytest-xdist, Black
 - **Frontend:** React 18, CRA (React Scripts 5.0.1)
-- **Deploy:** Docker Compose (MongoDB + backend + frontend), Nginx for static files
+- **Deploy:** Docker Compose (MongoDB + backend + Caddy). Caddy serves the React build and proxies `/api/*`. See [docs/deployment.md](docs/deployment.md)
 
 ## Quick Commands
 
@@ -38,11 +38,14 @@ black backend
 # Frontend lint (includes the nesting limit)
 cd frontend && npm run lint
 
-# Docker Compose (full stack with local MongoDB)
-docker compose up --build
+# Docker Compose (production stack; needs MONGO_ROOT_PASSWORD in .env)
+docker compose up -d --build
 
-# Docker Compose (MongoDB only, for local dev)
-docker compose up mongo
+# MongoDB only, for local dev (no password, bound to 127.0.0.1)
+docker compose -f docker-compose.dev.yml up -d mongo
+
+# Backend tests in a container
+docker compose -f docker-compose.dev.yml run --rm test
 ```
 
 ## API Endpoints
@@ -89,7 +92,7 @@ docker compose up mongo
 - **Bug reports** are stored in `game_db.bug_reports` — query with `db.bug_reports.find().sort({_id: -1}).limit(N)` to get the latest reports. Each contains `game_id`, `turn`, `description`, `region`, and `timestamp`.
 - **Game state history** is stored in `game_db.game_state_history` — every state update is snapshotted (pruned to the last 10 turns). Query by game ID to reconstruct what happened:
   ```bash
-  docker compose exec mongo mongosh --quiet --eval "
+  docker compose -f docker-compose.dev.yml exec mongo mongosh --quiet --eval "
   db.getSiblingDB('game_db').game_state_history
     .find({game_id: '<id>'}).sort({turn_count: 1}).toArray()
     .forEach(s => { print('Turn ' + s.turn_count, JSON.stringify(s.latest_movement)) })
@@ -122,4 +125,4 @@ Update AGENTS.md in the same commit when changing conventions, workflow, or tech
 
 **AGENTS.md is the single source:** `CLAUDE.md` (Claude) and `GEMINI.md` (Gemini) are symlinks to it, so edit only AGENTS.md. When updating the roadmap, apply changes to `README.md` as well.
 
-Last Updated: 2026-12-18
+Last Updated: 2026-12-24

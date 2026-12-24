@@ -29,11 +29,8 @@ var BASE_API_URL
 if (process.env.REACT_APP_LOCAL === "true") {
     BASE_API_URL = "http://localhost:8080";
 } else {
-    var current_link = window.location.href
-
-    if (current_link.charAt(current_link.length - 1) === "/") {
-        current_link = current_link.slice(0, current_link.length - 1)
-    }
+    // The API is served from the same origin as the page (Caddy proxies /api/*).
+    var current_link = window.location.origin
 
     if (current_link === 'http://0.0.0.0:3000') {
         current_link = 'http://0.0.0.0:8080'
