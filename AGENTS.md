@@ -46,6 +46,9 @@ docker compose -f docker-compose.dev.yml up -d mongo
 
 # Backend tests in a container
 docker compose -f docker-compose.dev.yml run --rm test
+
+# Copy the production database into the local MongoDB as "prod_copy" (for bug reports)
+./scripts/pull-prod-data.sh
 ```
 
 ## API Endpoints
@@ -98,6 +101,7 @@ docker compose -f docker-compose.dev.yml run --rm test
     .forEach(s => { print('Turn ' + s.turn_count, JSON.stringify(s.latest_movement)) })
   "
   ```
+- **Production bug reports**: the production database is not reachable from outside the server. Run `./scripts/pull-prod-data.sh` on the developer's machine to copy it into the local MongoDB as the database `prod_copy` (needs `PROD_SSH=user@server` in `.env` and a local MongoDB on port 27017). Then run the same queries against `prod_copy` instead of `game_db`, for example `db.getSiblingDB('prod_copy').bug_reports.find().sort({_id: -1}).limit(5)`. The copy is a snapshot: rerun the script to refresh it. It is read-only with respect to production, and the local `game_db` is not touched. Never query or change the live production database directly.
 - **Investigation workflow**: When a bug report comes in, always check `game_state_history` for the reported `game_id` and `turn` before reading code — the board state and `latest_movement` records usually reveal the root cause faster than guessing.
 
 ### Testing

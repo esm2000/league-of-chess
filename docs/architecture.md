@@ -66,6 +66,7 @@ more-chess/
 │
 ├── scripts/deploy.sh           # Build or pull, run tests, then start the stack
 ├── scripts/backup-mongo.sh     # Nightly database dump (see docs/deployment.md)
+├── scripts/pull-prod-data.sh   # Copy the production database into local "prod_copy"
 ├── .github/workflows/deploy.yml # Tests, image builds and deploy
 ├── docker-compose.yml          # Production stack (mongo + backend + caddy)
 ├── docker-compose.dev.yml      # Local dev: MongoDB without a password, test runner

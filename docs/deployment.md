@@ -212,6 +212,21 @@ Restore a dump (this replaces the current games):
 docker compose exec -T mongo sh -c 'mongorestore -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --drop --archive --gzip' < ~/backups/league-of-chess/<file>.archive.gz
 ```
 
+## Looking into production bug reports
+
+The database is not reachable from outside the server, on purpose. To inspect it, copy
+it to your own machine:
+
+```bash
+./scripts/pull-prod-data.sh
+```
+
+Run this on your own machine, not the server. It needs `PROD_SSH=<user>@<server-ip>` in
+your local `.env`, an SSH key that can log in, and a local MongoDB on port 27017. It
+dumps `game_db` on the server (the password is read inside the server's container and
+never leaves it) and loads the dump into a local database called `prod_copy`, replacing
+the previous copy. Nothing on the server is changed.
+
 ## Adding a domain
 
 1. Buy a domain and add two `A` records pointing at the server's IP: one for `@` and
