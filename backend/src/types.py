@@ -38,6 +38,8 @@ class Piece(TypedDict, total=False):
     bishop_debuff: int
     # King
     check_protection: int
+    # Turn on which a spent Divine Right charge gives the king's side a free move
+    check_immunity_turn: int
     # Universal buffs/status
     dragon_buff: int
     is_stunned: bool

@@ -1,0 +1,97 @@
+"""Divine Right (check protection): a spent charge buys the king's side one free turn."""
+
+import copy
+
+from mocks.empty_game import empty_game
+from src.cpu_search import get_board_actions, play_action
+
+KING_SQUARE = [7, 0]
+CHECKING_MOVE = {"type": "move", "from_pos": [5, 2], "to_pos": [5, 0]}
+WHITE_PAWN_MOVE = {"type": "move", "from_pos": [6, 7], "to_pos": [5, 7]}
+BLACK_KING_MOVE = {"type": "move", "from_pos": [3, 6], "to_pos": [3, 5]}
+
+
+def _make_game(charges, turn_count=1):
+    """White king in the corner with `charges`; a black rook can check it along the a-file."""
+    game = copy.deepcopy(empty_game)
+    game["turn_count"] = turn_count
+    game["board_state"][7][0] = [{"type": "white_king", "check_protection": charges}]
+    game["board_state"][0][1] = [{"type": "white_rook"}]
+    game["board_state"][6][7] = [{"type": "white_pawn", "pawn_buff": 0}]
+    game["board_state"][5][2] = [{"type": "black_rook"}]
+    game["board_state"][3][6] = [{"type": "black_king"}]
+    game["previous_state"] = copy.deepcopy(game)
+    return game
+
+
+def _king(game):
+    return game["board_state"][KING_SQUARE[0]][KING_SQUARE[1]][0]
+
+
+def _legal_actions(game, side):
+    return [
+        action
+        for action in get_board_actions(game, side)
+        if play_action(game, action, side) is not None
+    ]
+
+
+def test_charge_is_spent_and_no_check_is_flagged():
+    game = play_action(_make_game(charges=1), CHECKING_MOVE, "black")
+
+    assert _king(game)["check_protection"] == 0
+    assert game["check"] == {"white": False, "black": False}
+    assert not game["white_defeat"]
+
+
+def test_side_may_ignore_the_absorbed_check_for_one_turn():
+    game = play_action(_make_game(charges=1), CHECKING_MOVE, "black")
+
+    non_king_actions = [
+        action
+        for action in _legal_actions(game, "white")
+        if action["from_pos"] != KING_SQUARE
+    ]
+    assert non_king_actions
+
+    after_free_move = play_action(game, WHITE_PAWN_MOVE, "white")
+    assert after_free_move is not None
+    assert after_free_move["turn_count"] == game["turn_count"] + 1
+
+
+def test_check_applies_normally_after_the_free_turn():
+    game = play_action(_make_game(charges=1), CHECKING_MOVE, "black")
+    game = play_action(game, WHITE_PAWN_MOVE, "white")
+    game = play_action(game, BLACK_KING_MOVE, "black")
+
+    assert game["check"]["white"]
+    # The king is still attacked and has no charge left, so only king moves are legal
+    assert all(
+        action["from_pos"] == KING_SQUARE for action in _legal_actions(game, "white")
+    )
+    ignoring_again = {"type": "move", "from_pos": [5, 7], "to_pos": [4, 7]}
+    assert play_action(game, ignoring_again, "white") is None
+
+
+def test_each_absorbed_check_spends_exactly_one_charge():
+    game = play_action(_make_game(charges=2), CHECKING_MOVE, "black")
+    assert _king(game)["check_protection"] == 1
+
+    # The free move itself must not burn the second charge
+    game = play_action(game, WHITE_PAWN_MOVE, "white")
+    assert _king(game)["check_protection"] == 1
+
+    # Still attacked after black's next move: the second charge buys another free turn
+    game = play_action(game, BLACK_KING_MOVE, "black")
+    assert _king(game)["check_protection"] == 0
+    assert not game["check"]["white"]
+
+
+def test_charge_cannot_be_spent_to_walk_into_check():
+    game = _make_game(charges=1, turn_count=2)
+    game["board_state"][5][2] = None
+    game["board_state"][5][1] = [{"type": "black_rook"}]
+    game["previous_state"] = copy.deepcopy(game)
+
+    into_check = {"type": "move", "from_pos": KING_SQUARE, "to_pos": [7, 1]}
+    assert play_action(game, into_check, "white") is None

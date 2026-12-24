@@ -152,7 +152,7 @@ Queens have long been a strong piece, and because of the dynamic gameplay they o
 #### Kings
 We felt Kings were not making a big enough impact and were boring and uninteresting to play, so we are adding minigames to them.
 
-* Every 10 turns, a Sword in the Stone appears on a random location on the map. The King can pick up the sword and prove himself as the rightful ruler of the throne. Upon picking up the sword, he gets the Divine Right buff, which allows him to prevent 1 instance of check or checkmate.
+* Every 10 turns, a Sword in the Stone appears on a random location on the map. The King can pick up the sword and prove himself as the rightful ruler of the throne. Upon picking up the sword, he gets the Divine Right buff, which absorbs 1 instance of check or checkmate: the buff is used up and the player gets one free turn to make any move, even one that leaves the King attacked. If the King is still attacked after the opponent's next move, check or checkmate applies as normal.
 * Additionally, Kings now benefit from their teammates killing enemy units. For every enemy unit that is captured that is not captured by the King, the King gets +1 gold. The King can use his gold to purchase additional units upon visiting his base (starting square), with an exchange rate of 2 gold per 1 point value of the piece being bought. However, Queens cannot be bought in this way.
 
 ### General Gameplay Updates

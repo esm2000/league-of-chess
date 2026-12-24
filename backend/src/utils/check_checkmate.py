@@ -6,7 +6,14 @@ import copy
 
 from src.board import iter_pieces
 from src.log import logger
-from src.types import GameState, MoveResult, MovedPiece, Position, UnsafePositions
+from src.types import (
+    GameState,
+    MoveResult,
+    MovedPiece,
+    Piece,
+    Position,
+    UnsafePositions,
+)
 import src.moves as moves
 from .monsters import MONSTER_INFO
 
@@ -181,31 +188,59 @@ def get_unsafe_positions_for_kings(
     return output
 
 
+def _is_check_immune(king: Piece, turn_count: int) -> bool:
+    """Whether a Divine Right charge is currently shielding this king from check.
+
+    A charge spent on turn T covers the king's own turn T and lasts until the
+    opponent has moved again (turn T + 2), when check applies normally.
+    """
+    immunity_turn = king.get("check_immunity_turn")
+    if immunity_turn is None:
+        return False
+    return immunity_turn <= turn_count <= immunity_turn + 1
+
+
 def _apply_check_to_kings_on_square(
-    new_game_state: GameState, square: list, side: str, not_in_check: dict
+    new_game_state: GameState,
+    square: list,
+    side: str,
+    not_in_check: dict,
+    mover_side: str,
 ) -> None:
-    """Flag the side's king on this unsafe square as in check, or consume a check protection charge."""
+    """Flag the side's king on this unsafe square as in check, unless Divine Right shields it.
+
+    A Divine Right charge is spent when the opponent's move leaves the king attacked.
+    It buys the king's side one free turn: any move is allowed, even one that leaves
+    the king attacked. A side cannot spend a charge on its own move to walk into check.
+    """
     for piece in square:
         if piece.get("type", "") != f"{side}_king":
             continue
-        if not piece.get("check_protection", 0):
-            new_game_state["check"][side] = True
-            not_in_check[side] = False
-        else:
+        if _is_check_immune(piece, new_game_state["turn_count"]):
+            continue
+        if piece.get("check_protection", 0) and side != mover_side:
             piece["check_protection"] -= 1
+            piece["check_immunity_turn"] = new_game_state["turn_count"]
+            continue
+        new_game_state["check"][side] = True
+        not_in_check[side] = False
 
 
 def manage_check_status(old_game_state: GameState, new_game_state: GameState) -> None:
     """Update check flags based on king positions vs unsafe squares. Consumes Divine Right if applicable."""
     unsafe_positions = get_unsafe_positions_for_kings(old_game_state, new_game_state)
     not_in_check = {"white": True, "black": True}
+    # The side whose turn it was when this update was submitted.
+    mover_side = "white" if old_game_state["turn_count"] % 2 == 0 else "black"
     for side in unsafe_positions:
         for unsafe_position in unsafe_positions[side]:
             square = (
                 new_game_state["board_state"][unsafe_position[0]][unsafe_position[1]]
                 or []
             )
-            _apply_check_to_kings_on_square(new_game_state, square, side, not_in_check)
+            _apply_check_to_kings_on_square(
+                new_game_state, square, side, not_in_check, mover_side
+            )
 
     for side in not_in_check:
         if not_in_check[side]:
