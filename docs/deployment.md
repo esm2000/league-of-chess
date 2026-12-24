@@ -35,6 +35,15 @@ It does three things in order:
 If a test fails, the script stops with `Tests FAILED: nothing was deployed` and whatever
 was running keeps running. The test run takes a few minutes on a 1 vCPU server.
 
+To do the same from your own machine in one step, without logging in to the server:
+
+```bash
+./scripts/redeploy-prod.sh
+```
+
+It connects over SSH (using `PROD_SSH` from your local `.env`), switches the server to
+the latest `main`, and runs `./scripts/deploy.sh` there.
+
 Why a script and not a test step inside `docker compose up`: when Compose itself waits
 on a test container, it has already removed the old backend by the time the tests
 fail, so a failed test means an outage.

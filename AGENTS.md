@@ -49,6 +49,9 @@ docker compose -f docker-compose.dev.yml run --rm test
 
 # Copy the production database into the local MongoDB as "prod_copy" (for bug reports)
 ./scripts/pull-prod-data.sh
+
+# Redeploy production to the latest main (changes the live site: only when the user asks)
+./scripts/redeploy-prod.sh
 ```
 
 ## API Endpoints
