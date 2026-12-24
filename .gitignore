@@ -160,3 +160,6 @@ temp_setup.py
 # Ralph
 ralph/
 scripts/ralph/replays/
+
+# SSH keys
+.ssh/
