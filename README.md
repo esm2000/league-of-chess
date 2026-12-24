@@ -22,10 +22,12 @@ The easiest way to run the full stack. No need to install Python, Node.js, or Mo
 git clone <repo-url>
 cd league-of-chess
 cp .env.example .env        # then set MONGO_ROOT_PASSWORD in .env
-docker compose up -d --build
+./scripts/deploy.sh
 ```
 
 Open http://localhost in your browser. The API is available at http://localhost/api/.
+
+The script builds the images, runs the backend tests, and starts the stack only if they pass.
 
 To stop:
 ```bash

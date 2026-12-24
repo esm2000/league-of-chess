@@ -38,8 +38,8 @@ black backend
 # Frontend lint (includes the nesting limit)
 cd frontend && npm run lint
 
-# Docker Compose (production stack; needs MONGO_ROOT_PASSWORD in .env)
-docker compose up -d --build
+# Production stack (needs MONGO_ROOT_PASSWORD in .env): build, run tests, start only if they pass
+./scripts/deploy.sh
 
 # MongoDB only, for local dev (no password, bound to 127.0.0.1)
 docker compose -f docker-compose.dev.yml up -d mongo

@@ -13,7 +13,31 @@ How League of Chess runs on a single server with Docker Compose.
 `docker-compose.yml` is the production stack. `docker-compose.dev.yml` is for local
 development only (MongoDB without a password, bound to `127.0.0.1`).
 
-Tests do not run on the server. They run in GitHub Actions before anything is deployed.
+Two more services, `test` and `mongo-test`, exist only for the test run during a
+deploy. They are not started by `docker compose up`.
+
+## Deploying: `scripts/deploy.sh`
+
+Always deploy with the script, not with a bare `docker compose up`:
+
+```bash
+./scripts/deploy.sh          # build the images on the server, test, then start
+./scripts/deploy.sh pull     # pull prebuilt images from the registry, test, then start
+```
+
+It does three things in order:
+
+1. Gets the images (builds them, or pulls them with `pull`).
+2. Runs the backend tests on the server, against a throwaway in-memory database, and
+   prints the results. The real database and the running site are not touched.
+3. Only if every test passed, starts or replaces the services.
+
+If a test fails, the script stops with `Tests FAILED: nothing was deployed` and whatever
+was running keeps running. The test run takes a few minutes on a 1 vCPU server.
+
+Why a script and not a test step inside `docker compose up`: when Compose itself waits
+on a test container, it has already removed the old backend by the time the tests
+fail, so a failed test means an outage.
 
 ## Firewall first
 
@@ -59,14 +83,15 @@ Lock the file down, then start the stack:
 
 ```bash
 chmod 600 .env
-docker compose up -d --build
-docker compose ps
+./scripts/deploy.sh
 ```
 
-All three services should show `running` (mongo `healthy`). Open `http://<server-ip>`.
+The script ends by listing the services: all three should show `running` (mongo
+`healthy`). Open `http://<server-ip>`.
 
-The first build takes a few minutes. After the deploy workflow below is set up, the
-server pulls prebuilt images and no longer builds anything itself.
+The first build takes a few minutes, then the tests take a few more. After the deploy
+workflow below is set up, the server pulls prebuilt images and no longer builds
+anything itself.
 
 ### If MongoDB was started before with different or no credentials
 
@@ -76,7 +101,7 @@ no users, so the backend cannot log in. If the data is disposable, wipe it:
 
 ```bash
 docker compose down -v      # deletes the database volume
-docker compose up -d --build
+./scripts/deploy.sh
 ```
 
 ## Day-to-day commands
@@ -99,8 +124,8 @@ docker compose exec mongo sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$M
 
 `.github/workflows/deploy.yml` runs the tests on every pull request. On a push to
 `main` it also builds both images, pushes them to GitHub Container Registry (GHCR),
-and, if enabled, connects to the server and runs `docker compose pull` and
-`docker compose up -d`.
+and, if enabled, connects to the server and runs `./scripts/deploy.sh pull`, so the
+tests run once in GitHub Actions and once more on the server before the restart.
 
 One-time setup:
 
@@ -141,7 +166,7 @@ One-time setup:
 The SSH user must be able to run `docker` without `sudo` (be in the `docker` group).
 
 To roll back, set `IMAGE_TAG=<commit sha>` in the server's `.env` and run
-`docker compose pull && docker compose up -d`. Every build is also tagged with its
+`./scripts/deploy.sh pull`. Every build is also tagged with its
 commit SHA.
 
 ## Backups
@@ -193,7 +218,7 @@ docker compose exec -T mongo sh -c 'mongorestore -u "$MONGO_INITDB_ROOT_USERNAME
    one for `www`.
 2. Wait until `dig +short <domain>` prints the server's IP.
 3. In the server's `.env`, set `SITE_ADDRESS=<domain>, www.<domain>`.
-4. Apply it: `docker compose up -d`.
+4. Apply it: `docker compose up -d` (a setting change, not a new version, so no test run is needed).
 
 Caddy then requests certificates and redirects HTTP to HTTPS on its own. Ports 80 and
 443 must both be open in the firewall for that to work.

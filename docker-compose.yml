@@ -1,6 +1,6 @@
 # Production stack. Caddy is the only service reachable from outside.
-# Secrets come from .env (see .env.example). For local development use
-# docker-compose.dev.yml instead.
+# Secrets come from .env (see .env.example). Deploy with scripts/deploy.sh, which runs
+# the tests first. For local development use docker-compose.dev.yml instead.
 services:
   mongo:
     image: mongo:7
@@ -19,6 +19,39 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # --- Test run (profile "test") --------------------------------------------------
+  # Started only by scripts/deploy.sh, which runs the tests BEFORE touching the running
+  # services, so a failing test never takes the site down.
+
+  # Throwaway database for the tests, kept in memory and never published. The tests
+  # must not use the real database: they create and delete games, and the live
+  # backend's CPU player would grab them mid-test.
+  mongo-test:
+    profiles: ["test"]
+    image: mongo:7
+    command: ["--quiet", "--logpath", "/dev/null", "--wiredTigerCacheSizeGB", "0.25"]
+    tmpfs:
+      - /data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Same image as the backend, running the test suite instead of the server.
+  test:
+    profiles: ["test"]
+    image: ghcr.io/esm2000/league-of-chess-backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+    command: ["pytest", "-n", "auto", "-p", "no:cacheprovider"]
+    environment:
+      MONGODB_URI: mongodb://mongo-test:27017/game_db
+      CPU_PLAYER_ENABLED: "false"
+    depends_on:
+      mongo-test:
+        condition: service_healthy
 
   backend:
     image: ghcr.io/esm2000/league-of-chess-backend:${IMAGE_TAG:-latest}

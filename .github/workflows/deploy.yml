@@ -2,7 +2,8 @@ name: Test, build and deploy
 
 # Runs the tests on every pull request. On a push to main it also builds the images,
 # pushes them to GHCR and, when the DEPLOY_ENABLED repository variable is "true",
-# updates the server. See docs/deployment.md for the one-time setup.
+# updates the server by running scripts/deploy.sh there. See docs/deployment.md for
+# the one-time setup.
 
 on:
   pull_request:
@@ -111,8 +112,8 @@ jobs:
           cd "$DEPLOY_PATH"
           git pull --ff-only
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-          docker compose pull backend caddy
-          docker compose up -d --no-build --remove-orphans
+          # Pulls the new images, runs the tests on the server, and only then restarts.
+          ./scripts/deploy.sh pull
           docker logout ghcr.io
           docker image prune -f
           REMOTE

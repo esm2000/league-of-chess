@@ -64,6 +64,7 @@ more-chess/
 │   ├── Dockerfile               # Frontend container (multi-stage: React build served by Caddy)
 │   └── Caddyfile                # Caddy config: static files plus /api/ proxy to backend
 │
+├── scripts/deploy.sh           # Build or pull, run tests, then start the stack
 ├── scripts/backup-mongo.sh     # Nightly database dump (see docs/deployment.md)
 ├── .github/workflows/deploy.yml # Tests, image builds and deploy
 ├── docker-compose.yml          # Production stack (mongo + backend + caddy)
