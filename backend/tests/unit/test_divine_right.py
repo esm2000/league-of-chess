@@ -156,3 +156,22 @@ def test_charge_cannot_be_spent_to_step_next_to_the_enemy_king():
 
     assert NEXT_TO_ENEMY_KING not in _legal_actions(game, "white")
     assert play_action(game, NEXT_TO_ENEMY_KING, "white") is None
+
+
+def test_two_attackers_on_the_square_still_spend_only_one_charge():
+    def with_second_rook(charges, keep_first_rook=True):
+        game = _make_walk_in_game(charges=charges)
+        game["board_state"][7][4] = [{"type": "black_rook"}]
+        if not keep_first_rook:
+            game["board_state"][5][1] = None
+        game["previous_state"] = copy.deepcopy(game)
+        return game
+
+    # The second rook attacks the target square on its own
+    alone = with_second_rook(charges=0, keep_first_rook=False)
+    assert play_action(alone, INTO_CHECK, "white") is None
+
+    game = play_action(with_second_rook(charges=2), INTO_CHECK, "white")
+
+    assert game is not None
+    assert game["board_state"][7][1][0]["check_protection"] == 1
