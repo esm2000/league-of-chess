@@ -43,3 +43,11 @@ def test_purchase_is_allowed_when_not_in_check():
     after = _buy_pawn(game, [3, 5])
     assert after is not None
     assert after["gold_count"]["black"] == 4
+
+
+def test_purchase_that_blocks_the_check_is_allowed():
+    after = _buy_pawn(_make_game(), [0, 2])
+
+    assert after is not None
+    assert not after["check"]["black"]
+    assert after["gold_count"]["black"] == 4
