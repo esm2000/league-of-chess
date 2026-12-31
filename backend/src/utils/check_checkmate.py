@@ -491,10 +491,14 @@ def set_next_king_as_position_in_play_if_in_check(
         "white" if not bool(new_game_state["turn_count"] % 2) else "black"
     )
 
+    # The turn can pass to a side whose check is already a state old (a queen reset lets
+    # the checking side act again), so a turn change also forces the king selection.
+    turn_passed = old_game_state["turn_count"] != new_game_state["turn_count"]
     if not (
         new_game_state["check"][side_moving_next_turn]
         and (
             not old_game_state["check"][side_moving_next_turn]
+            or turn_passed
             or not is_position_in_play_valid_to_save_king(
                 old_game_state, new_game_state
             )
