@@ -527,7 +527,9 @@ def _should_use_algorithm(difficulty: str) -> bool:
 def _choose_random_move(game_state: GameState) -> Optional[dict]:
     """Pick a random legal board move, occasionally a random purchase instead."""
     valid_moves = get_all_valid_moves(game_state)
-    purchase_moves = _get_purchase_moves(game_state)
+    # A purchase is rejected while in check unless it blocks, so do not gamble on one
+    in_check = game_state.get("check", {}).get(CPU_SIDE, False)
+    purchase_moves = [] if in_check else _get_purchase_moves(game_state)
 
     if not valid_moves and not purchase_moves:
         return None

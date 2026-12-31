@@ -439,10 +439,10 @@ def invalidate_game_if_player_moves_and_is_in_check(
             )
 
     for moved_piece in moved_pieces:
+        # A captured piece (no current position) is not an action by its side. A piece with
+        # no previous position was bought, which is an action and must also end the check.
         if (
-            moved_piece["previous_position"][0] is None
-            or moved_piece["previous_position"][1] is None
-            or moved_piece["current_position"][0] is None
+            moved_piece["current_position"][0] is None
             or moved_piece["current_position"][1] is None
         ):
             continue
