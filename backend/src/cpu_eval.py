@@ -631,7 +631,10 @@ def _apply_mop_up(
         "blocked_centers": blocked_centers,
         "rook_range": get_rook_range(game_state["turn_count"]),
     }
-    totals[winner] += _score_mop_up(tracker[winner], context)
+    # Fade the term in as the defender's last pawns go, so crossing into the mop-up
+    # regime is not worth far more than the pawn that was captured to get there.
+    weight = 1 - tracker[loser]["pawns"] / (MOP_UP_MAX_DEFENDER_PAWNS + 1)
+    totals[winner] += weight * _score_mop_up(tracker[winner], context)
     if (game_state.get("check") or {}).get(loser):
         totals[loser] += CHECK_PENALTY
     for current_side in SIDES:

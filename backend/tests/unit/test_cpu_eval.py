@@ -305,3 +305,23 @@ def test_mop_up_never_outweighs_the_queen_it_is_mating_with():
     without_queen["board_state"][1][0] = None
 
     assert evaluate(with_queen) > evaluate(without_queen)
+
+
+def _mop_up_game_with_white_pawns(white_king, pawn_count):
+    game = _mop_up_game(white_king=white_king)
+    for col in range(pawn_count):
+        game["board_state"][6][col] = [{"type": "white_pawn", "pawn_buff": 0}]
+    return game
+
+
+def test_mop_up_fades_in_without_a_large_jump_at_the_boundary():
+    """Taking a pawn to enter (or deepen) the mop-up regime is never worth a piece."""
+    pawn_value = get_material_value("white_pawn")
+    for white_king in ((4, 4), (7, 7), (7, 4), (5, 2)):
+        scores = [
+            evaluate(_mop_up_game_with_white_pawns(white_king, pawn_count))
+            for pawn_count in range(5)
+        ]
+        for fewer_pawns, more_pawns in zip(scores, scores[1:]):
+            step = fewer_pawns - more_pawns
+            assert pawn_value - 20 <= step <= pawn_value + 160
