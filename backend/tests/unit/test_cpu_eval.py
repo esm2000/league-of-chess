@@ -325,3 +325,18 @@ def test_mop_up_fades_in_without_a_large_jump_at_the_boundary():
         for fewer_pawns, more_pawns in zip(scores, scores[1:]):
             step = fewer_pawns - more_pawns
             assert pawn_value - 20 <= step <= pawn_value + 160
+
+
+def test_mop_up_is_symmetric_when_black_is_the_lone_king():
+    for lone_king in ((4, 4), (7, 7), (7, 4)):
+        black_winning = _mop_up_game(white_king=lone_king)
+
+        white_winning = copy.deepcopy(empty_game)
+        white_winning["turn_count"] = 41
+        white_winning["board_state"][7 - lone_king[0]][lone_king[1]] = [
+            {"type": "black_king"}
+        ]
+        white_winning["board_state"][5][4] = [{"type": "white_king"}]
+        white_winning["board_state"][6][0] = [{"type": "white_queen"}]
+
+        assert evaluate(white_winning) == -evaluate(black_winning)
