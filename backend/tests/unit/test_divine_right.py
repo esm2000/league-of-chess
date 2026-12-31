@@ -87,11 +87,91 @@ def test_each_absorbed_check_spends_exactly_one_charge():
     assert not game["check"]["white"]
 
 
-def test_charge_cannot_be_spent_to_walk_into_check():
-    game = _make_game(charges=1, turn_count=2)
+def _make_walk_in_game(charges):
+    """White to move; the black rook on the b-file attacks the square next to the king."""
+    game = _make_game(charges=charges, turn_count=2)
     game["board_state"][5][2] = None
     game["board_state"][5][1] = [{"type": "black_rook"}]
     game["previous_state"] = copy.deepcopy(game)
+    return game
 
-    into_check = {"type": "move", "from_pos": KING_SQUARE, "to_pos": [7, 1]}
-    assert play_action(game, into_check, "white") is None
+
+INTO_CHECK = {"type": "move", "from_pos": KING_SQUARE, "to_pos": [7, 1]}
+
+
+def test_king_without_a_charge_cannot_walk_into_check():
+    assert play_action(_make_walk_in_game(charges=0), INTO_CHECK, "white") is None
+
+
+def test_king_may_spend_a_charge_to_walk_into_check():
+    game = play_action(_make_walk_in_game(charges=1), INTO_CHECK, "white")
+
+    assert game is not None
+    assert game["board_state"][7][1][0]["check_protection"] == 0
+    assert game["check"] == {"white": False, "black": False}
+
+
+def test_walking_into_check_only_covers_the_step():
+    game = play_action(_make_walk_in_game(charges=1), INTO_CHECK, "white")
+    game = play_action(game, BLACK_KING_MOVE, "black")
+
+    assert game["check"]["white"]
+    assert not game["white_defeat"]
+
+
+def test_walking_into_check_spends_one_charge_at_a_time():
+    game = play_action(_make_walk_in_game(charges=2), INTO_CHECK, "white")
+    assert game["board_state"][7][1][0]["check_protection"] == 1
+
+
+def test_moving_another_piece_never_spends_a_charge():
+    game = play_action(_make_walk_in_game(charges=1), WHITE_PAWN_MOVE, "white")
+
+    assert _king(game)["check_protection"] == 1
+
+
+def test_attacked_squares_are_offered_to_a_king_holding_a_charge():
+    protected = _legal_actions(_make_walk_in_game(charges=1), "white")
+    unprotected = _legal_actions(_make_walk_in_game(charges=0), "white")
+
+    assert INTO_CHECK in protected
+    assert INTO_CHECK not in unprotected
+
+
+def _make_kings_close_game(charges):
+    """White to move; stepping to a2 would put the white king next to the black king."""
+    game = _make_game(charges=charges, turn_count=2)
+    game["board_state"][5][2] = None
+    game["board_state"][3][6] = None
+    game["board_state"][5][1] = [{"type": "black_king"}]
+    game["previous_state"] = copy.deepcopy(game)
+    return game
+
+
+NEXT_TO_ENEMY_KING = {"type": "move", "from_pos": KING_SQUARE, "to_pos": [6, 0]}
+
+
+def test_charge_cannot_be_spent_to_step_next_to_the_enemy_king():
+    game = _make_kings_close_game(charges=1)
+
+    assert NEXT_TO_ENEMY_KING not in _legal_actions(game, "white")
+    assert play_action(game, NEXT_TO_ENEMY_KING, "white") is None
+
+
+def test_two_attackers_on_the_square_still_spend_only_one_charge():
+    def with_second_rook(charges, keep_first_rook=True):
+        game = _make_walk_in_game(charges=charges)
+        game["board_state"][7][4] = [{"type": "black_rook"}]
+        if not keep_first_rook:
+            game["board_state"][5][1] = None
+        game["previous_state"] = copy.deepcopy(game)
+        return game
+
+    # The second rook attacks the target square on its own
+    alone = with_second_rook(charges=0, keep_first_rook=False)
+    assert play_action(alone, INTO_CHECK, "white") is None
+
+    game = play_action(with_second_rook(charges=2), INTO_CHECK, "white")
+
+    assert game is not None
+    assert game["board_state"][7][1][0]["check_protection"] == 1
