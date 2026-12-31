@@ -136,3 +136,23 @@ def test_attacked_squares_are_offered_to_a_king_holding_a_charge():
 
     assert INTO_CHECK in protected
     assert INTO_CHECK not in unprotected
+
+
+def _make_kings_close_game(charges):
+    """White to move; stepping to a2 would put the white king next to the black king."""
+    game = _make_game(charges=charges, turn_count=2)
+    game["board_state"][5][2] = None
+    game["board_state"][3][6] = None
+    game["board_state"][5][1] = [{"type": "black_king"}]
+    game["previous_state"] = copy.deepcopy(game)
+    return game
+
+
+NEXT_TO_ENEMY_KING = {"type": "move", "from_pos": KING_SQUARE, "to_pos": [6, 0]}
+
+
+def test_charge_cannot_be_spent_to_step_next_to_the_enemy_king():
+    game = _make_kings_close_game(charges=1)
+
+    assert NEXT_TO_ENEMY_KING not in _legal_actions(game, "white")
+    assert play_action(game, NEXT_TO_ENEMY_KING, "white") is None
