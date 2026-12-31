@@ -15,6 +15,7 @@ from fastapi import Response
 
 from src.board import iter_pieces
 import src.moves as moves
+from src.cpu_eval import is_nearly_bare_king
 from src.database import mongo_client
 from src.log import logger
 from src.types import GameState, MoveResult
@@ -29,13 +30,18 @@ OPPONENT_SIDE = "white"
 DIFFICULTY_EASY = "easy"
 DIFFICULTY_MEDIUM = "medium"
 DIFFICULTY_HARD = "hard"
-# Chance each turn that the CPU plays the search's move instead of a random one.
+# Chance each turn that the CPU plays the search's move instead of a random one. Any
+# difficulty with a non-zero chance always searches once the opponent is down to a
+# (nearly) bare king (see _should_use_algorithm).
 ALGORITHM_PROBABILITY = {
     DIFFICULTY_EASY: 0.0,
     DIFFICULTY_MEDIUM: 0.5,
     DIFFICULTY_HARD: 0.75,
 }
 HARD_THINK_SECONDS = 2
+# Think time once the opponent has only its king and a pawn or two (see _get_think_seconds).
+# Must stay well under CPU_LEASE_TIMEOUT_SECONDS.
+ENDGAME_THINK_SECONDS = 6
 PROMOTION_PIECES = ["queen", "rook", "bishop", "knight"]
 ALGORITHM_PROMOTION_PIECE = "queen"
 # Must stay longer than the frontend's polling interval (GAME_STATE_POLL_INTERVAL_MS in
@@ -519,9 +525,29 @@ def _apply_pawn_promotion(
 # ---------------------------------------------------------------------------
 
 
-def _should_use_algorithm(difficulty: str) -> bool:
-    """Decide each turn between the search and a random move, by difficulty."""
-    return random.random() < ALGORITHM_PROBABILITY.get(difficulty, 0.0)
+def _get_think_seconds(game_state: GameState) -> float:
+    """Search time for this move: longer once the opponent is down to a (nearly) bare king.
+
+    Few pieces are left then, so the extra time buys a deeper search, which is what
+    finds the mate.
+    """
+    if is_nearly_bare_king(game_state["board_state"], OPPONENT_SIDE):
+        return ENDGAME_THINK_SECONDS
+    return HARD_THINK_SECONDS
+
+
+def _should_use_algorithm(difficulty: str, game_state: GameState) -> bool:
+    """Decide each turn between the search and a random move, by difficulty.
+
+    Once the opponent is down to a (nearly) bare king, medium and hard always search:
+    random moves would keep undoing the progress towards checkmate. Easy stays random.
+    """
+    probability = ALGORITHM_PROBABILITY.get(difficulty, 0.0)
+    if probability <= 0:
+        return False
+    if is_nearly_bare_king(game_state["board_state"], OPPONENT_SIDE):
+        return True
+    return random.random() < probability
 
 
 def _choose_random_move(game_state: GameState) -> Optional[dict]:
@@ -576,7 +602,7 @@ def _play_cpu_turn(game_id: str) -> None:
     version_before = game_state.get("version", 0)
 
     difficulty = game_state.get("cpu_difficulty", DIFFICULTY_EASY)
-    use_algorithm = _should_use_algorithm(difficulty)
+    use_algorithm = _should_use_algorithm(difficulty, game_state)
     promotion_piece = ALGORITHM_PROMOTION_PIECE if use_algorithm else None
 
     # Check if marked-for-death pieces need handling first
@@ -620,7 +646,7 @@ def _play_cpu_turn(game_id: str) -> None:
 
         chosen_move = cpu_search.choose_action(
             game_state,
-            time_limit=HARD_THINK_SECONDS,
+            time_limit=_get_think_seconds(game_state),
             last_own_move=_get_last_cpu_move(game_id),
         )
     else:
