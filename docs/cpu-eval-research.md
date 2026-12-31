@@ -560,3 +560,27 @@ Deliberately left out:
 ---
 
 *Compiled from: chessprogramming.org/Evaluation and all listed publications — March 2026*
+
+## Mop-up: mating a nearly bare king
+
+The search is too shallow to see a mate more than a move or two away, so a side that is
+far ahead could shuffle for dozens of moves. Two rules cover this:
+
+- **No random moves.** When the opponent has only its king plus at most
+  `MOP_UP_MAX_DEFENDER_PAWNS` pawns, `medium` and `hard` always play the algorithm's move
+  (`_should_use_algorithm` in `cpu_player.py`). `easy` stays random.
+- **Longer think time.** In the same situation the search gets `ENDGAME_THINK_SECONDS`
+  (6 s) instead of 2 s. With so few pieces that usually buys depth 3, which roughly halves
+  the moves to mate (king and rook: 15/16 mates in 8 moves on average at depth 3).
+- **Mop-up term in `evaluate()`.** It switches on when one side is nearly bare and the
+  other leads by at least `MOP_UP_MIN_MATERIAL_LEAD`. The winner is paid for the losing
+  king being far from the centre, for its own king being close (steps counted around
+  monster zones, which kings cannot enter), for its other pieces being close but not
+  adjacent, and for each square next to the losing king that it cannot step to. All of it
+  is computed from piece positions without generating moves.
+
+Measured at depth 2 against a lone king moving at random (16 games per setup, 60 move
+cap, algorithm on every move): king and queen went from 15/16 mates in 37 moves on average
+to 16/16 in 14; king and rook from 12/16 in 39 moves to 13/16 in 13. With the old 50%
+random moves of `medium`, king and queen mated in 1 of 16 games.
+

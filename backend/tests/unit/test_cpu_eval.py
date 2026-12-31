@@ -257,3 +257,86 @@ def test_capture_point_advantage_below_two_gives_no_pawn_buff():
     game = _with_pawns(_make_game())
     game["capture_point_advantage"] = ["black", 1.98]
     assert evaluate(game, "black") == 0
+
+
+def _mop_up_game(white_king, black_king=(2, 4), black_queen=(1, 0)):
+    """Black king and queen against a lone white king, late enough for no spawn timing."""
+    game = copy.deepcopy(empty_game)
+    game["turn_count"] = 41
+    game["board_state"][white_king[0]][white_king[1]] = [{"type": "white_king"}]
+    game["board_state"][black_king[0]][black_king[1]] = [{"type": "black_king"}]
+    game["board_state"][black_queen[0]][black_queen[1]] = [{"type": "black_queen"}]
+    return game
+
+
+def test_mop_up_prefers_the_lone_king_in_a_corner():
+    in_corner = evaluate(_mop_up_game(white_king=(7, 7)))
+    in_centre = evaluate(_mop_up_game(white_king=(4, 4)))
+
+    assert in_corner > in_centre
+
+
+def test_mop_up_prefers_the_winning_king_closer():
+    close = evaluate(_mop_up_game(white_king=(7, 4), black_king=(5, 4)))
+    far = evaluate(_mop_up_game(white_king=(7, 4), black_king=(0, 4)))
+
+    assert close > far
+
+
+def test_mop_up_is_off_when_the_defender_still_has_a_piece():
+    def with_white_rook(white_king):
+        game = _mop_up_game(white_king=white_king)
+        game["board_state"][6][1] = [{"type": "white_rook"}]
+        return game
+
+    lone_king_swing = evaluate(_mop_up_game(white_king=(7, 7))) - evaluate(
+        _mop_up_game(white_king=(4, 4))
+    )
+    defended_swing = evaluate(with_white_rook((7, 7))) - evaluate(
+        with_white_rook((4, 4))
+    )
+
+    assert lone_king_swing > defended_swing + 50
+
+
+def test_mop_up_never_outweighs_the_queen_it_is_mating_with():
+    with_queen = _mop_up_game(white_king=(4, 4))
+    without_queen = _mop_up_game(white_king=(7, 7))
+    without_queen["board_state"][1][0] = None
+
+    assert evaluate(with_queen) > evaluate(without_queen)
+
+
+def _mop_up_game_with_white_pawns(white_king, pawn_count):
+    game = _mop_up_game(white_king=white_king)
+    for col in range(pawn_count):
+        game["board_state"][6][col] = [{"type": "white_pawn", "pawn_buff": 0}]
+    return game
+
+
+def test_mop_up_fades_in_without_a_large_jump_at_the_boundary():
+    """Taking a pawn to enter (or deepen) the mop-up regime is never worth a piece."""
+    pawn_value = get_material_value("white_pawn")
+    for white_king in ((4, 4), (7, 7), (7, 4), (5, 2)):
+        scores = [
+            evaluate(_mop_up_game_with_white_pawns(white_king, pawn_count))
+            for pawn_count in range(5)
+        ]
+        for fewer_pawns, more_pawns in zip(scores, scores[1:]):
+            step = fewer_pawns - more_pawns
+            assert pawn_value - 20 <= step <= pawn_value + 160
+
+
+def test_mop_up_is_symmetric_when_black_is_the_lone_king():
+    for lone_king in ((4, 4), (7, 7), (7, 4)):
+        black_winning = _mop_up_game(white_king=lone_king)
+
+        white_winning = copy.deepcopy(empty_game)
+        white_winning["turn_count"] = 41
+        white_winning["board_state"][7 - lone_king[0]][lone_king[1]] = [
+            {"type": "black_king"}
+        ]
+        white_winning["board_state"][5][4] = [{"type": "white_king"}]
+        white_winning["board_state"][6][0] = [{"type": "white_queen"}]
+
+        assert evaluate(white_winning) == -evaluate(black_winning)

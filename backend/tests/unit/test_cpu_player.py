@@ -299,23 +299,70 @@ def test_is_pawn_promotion_needed_false_when_no_pawn():
 # ---------------------------------------------------------------------------
 
 
+def _full_board_game():
+    """A position where white still has real pieces, so the difficulty odds apply."""
+    game = copy.deepcopy(empty_game)
+    game["board_state"][7][4] = [{"type": "white_king"}]
+    game["board_state"][7][0] = [{"type": "white_rook"}]
+    game["board_state"][0][4] = [{"type": "black_king"}]
+    return game
+
+
+def _bare_king_game(white_pawns=0):
+    """White is down to its king and `white_pawns` pawns."""
+    game = _full_board_game()
+    game["board_state"][7][0] = None
+    for col in range(white_pawns):
+        game["board_state"][6][col] = [{"type": "white_pawn", "pawn_buff": 0}]
+    return game
+
+
+def test_medium_and_hard_always_use_algorithm_against_a_bare_king(monkeypatch):
+    monkeypatch.setattr(cpu_player.random, "random", lambda: 0.99)
+    for white_pawns in (0, 2):
+        game = _bare_king_game(white_pawns)
+        assert cpu_player._should_use_algorithm("medium", game) is True
+        assert cpu_player._should_use_algorithm("hard", game) is True
+
+
+def test_bare_king_rule_stops_at_three_pawns(monkeypatch):
+    monkeypatch.setattr(cpu_player.random, "random", lambda: 0.99)
+    assert cpu_player._should_use_algorithm("hard", _bare_king_game(3)) is False
+
+
+def test_easy_stays_random_against_a_bare_king(monkeypatch):
+    monkeypatch.setattr(cpu_player.random, "random", lambda: 0.0)
+    assert cpu_player._should_use_algorithm("easy", _bare_king_game()) is False
+
+
+def test_think_time_is_longer_against_a_bare_king():
+    normal = cpu_player._get_think_seconds(_full_board_game())
+    assert normal == cpu_player.HARD_THINK_SECONDS
+    for white_pawns in (0, 2):
+        endgame = cpu_player._get_think_seconds(_bare_king_game(white_pawns))
+        assert endgame == cpu_player.ENDGAME_THINK_SECONDS
+    assert cpu_player._get_think_seconds(_bare_king_game(3)) == normal
+    assert normal < cpu_player.ENDGAME_THINK_SECONDS
+    assert cpu_player.ENDGAME_THINK_SECONDS < cpu_player.CPU_LEASE_TIMEOUT_SECONDS / 2
+
+
 def test_easy_never_uses_algorithm(monkeypatch):
     monkeypatch.setattr(cpu_player.random, "random", lambda: 0.0)
-    assert cpu_player._should_use_algorithm("easy") is False
+    assert cpu_player._should_use_algorithm("easy", _full_board_game()) is False
 
 
 def test_hard_uses_algorithm_three_times_in_four(monkeypatch):
     monkeypatch.setattr(cpu_player.random, "random", lambda: 0.74)
-    assert cpu_player._should_use_algorithm("hard") is True
+    assert cpu_player._should_use_algorithm("hard", _full_board_game()) is True
     monkeypatch.setattr(cpu_player.random, "random", lambda: 0.75)
-    assert cpu_player._should_use_algorithm("hard") is False
+    assert cpu_player._should_use_algorithm("hard", _full_board_game()) is False
 
 
 def test_medium_uses_algorithm_on_coin_flip(monkeypatch):
     monkeypatch.setattr(cpu_player.random, "random", lambda: 0.49)
-    assert cpu_player._should_use_algorithm("medium") is True
+    assert cpu_player._should_use_algorithm("medium", _full_board_game()) is True
     monkeypatch.setattr(cpu_player.random, "random", lambda: 0.5)
-    assert cpu_player._should_use_algorithm("medium") is False
+    assert cpu_player._should_use_algorithm("medium", _full_board_game()) is False
 
 
 def test_piece_can_move_off_a_monster_square():
@@ -330,7 +377,7 @@ def test_piece_can_move_off_a_monster_square():
 
 
 def test_unknown_difficulty_falls_back_to_random():
-    assert cpu_player._should_use_algorithm("impossible") is False
+    assert cpu_player._should_use_algorithm("impossible", _full_board_game()) is False
 
 
 def test_raw_moves_can_be_generated_for_white():

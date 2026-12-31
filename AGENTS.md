@@ -86,6 +86,7 @@ docker compose -f docker-compose.dev.yml run --rm test
 - Black is played by a background CPU (`src/cpu_player.py`). Difficulty is stored on the game as `cpu_difficulty` at creation and cannot be changed by a later PUT.
 - `easy` = random legal move. The algorithm is `cpu_search.choose_action()` (evaluation in `cpu_eval.py`, at most 2 s per move). Each turn `medium` plays the algorithm's move 50% of the time and `hard` 75% of the time, otherwise a random move (`ALGORITHM_PROBABILITY` in `cpu_player.py`).
 - The algorithm treats neutral monsters as a priority: it hits them, backs out before the kill mark fires and comes back. Tune this through the monster constants in `cpu_eval.py`.
+- Endgame: once white is down to its king plus at most two pawns, `medium` and `hard` always play the algorithm's move (no random moves) and think for `ENDGAME_THINK_SECONDS` (6 s) instead of 2 s so the search gets a move deeper, and the evaluation adds a mop-up term (`MOP_UP_*` constants in `cpu_eval.py`) that rewards driving the lone king to the edge, bringing the king and pieces closer and taking away its squares.
 - The search runs the real pipeline via `simulate_game_update`, so rule changes are picked up automatically; tune play through the constants at the top of `cpu_eval.py`.
 - Stop the dev backend (or set `CPU_PLAYER_ENABLED=false`) when running integration tests against the same database, otherwise its CPU loop can claim test games.
 
@@ -132,4 +133,4 @@ Update AGENTS.md in the same commit when changing conventions, workflow, or tech
 
 **AGENTS.md is the single source:** `CLAUDE.md` (Claude) and `GEMINI.md` (Gemini) are symlinks to it, so edit only AGENTS.md. When updating the roadmap, apply changes to `README.md` as well.
 
-Last Updated: 2026-12-24
+Last Updated: 2026-12-31

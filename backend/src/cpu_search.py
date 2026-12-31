@@ -576,6 +576,6 @@ def choose_action(
     chosen = _pick_best(candidates)
     logger.info(
         f"CPU search: depth {completed_depth}, {searcher.nodes} nodes, "
-        f"{time.monotonic() - started:.2f}s, score {chosen['score']}, {len(candidates)} legal actions"
+        f"{time.monotonic() - started:.2f}s of {time_limit:g}s, score {chosen['score']}, {len(candidates)} legal actions"
     )
     return chosen["action"]
